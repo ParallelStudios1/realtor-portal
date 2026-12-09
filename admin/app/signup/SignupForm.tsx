@@ -143,7 +143,7 @@ function SignupSubmit({ role }: { role: Role }) {
           <path d="M22 12a10 10 0 1 1-10-10" strokeLinecap="round" />
         </svg>
       )}
-      <span>{pending ? pendingLabel : `${idleLabel} →`}</span>
+      <span>{pending ? pendingLabel : idleLabel}</span>
     </button>
   );
 }
@@ -165,14 +165,14 @@ function RoleButton({
       onClick={onClick}
       aria-pressed={active}
       className={
-        'rounded-xl border px-3 py-3.5 text-center transition active:scale-[0.98] ' +
+        'rounded-xl border px-3 py-3 text-left transition active:scale-[0.98] ' +
         (active
-          ? 'border-ink-900 bg-ink-900 text-white shadow-soft-sm'
+          ? 'border-ink-900 bg-ink-900 text-white'
           : 'border-ink-200 bg-white text-ink-900 hover:border-ink-300 hover:bg-ink-50')
       }
     >
       <div className="text-sm font-semibold">{label}</div>
-      <div className={'text-[11px] ' + (active ? 'text-white/70' : 'text-ink-500')}>
+      <div className={'mt-0.5 text-xs ' + (active ? 'text-white/70' : 'text-ink-500')}>
         {desc}
       </div>
     </button>
@@ -198,7 +198,7 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={name} className="label">
         {label}
       </label>
       <input

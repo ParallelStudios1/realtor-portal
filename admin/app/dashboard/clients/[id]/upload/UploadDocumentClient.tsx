@@ -143,82 +143,68 @@ export function UploadDocumentClient({
       return;
     }
     setPending(true);
-    let ok = 0;
+    // Each file goes straight to storage with a one-time signed URL (works for
+    // the host team and for invited realtors alike), then one call saves them,
+    // records who may see restricted ones and emails the right people.
+    const saved: Array<{ path: string; name: string; mime: string | null; size: number }> = [];
     let failed = 0;
     for (const file of files) {
-      const path = `${firmId}/${searchId}/${Date.now()}-${encodeURIComponent(file.name)}`;
-      const { error: upErr } = await supabase.storage
-        .from('client-docs')
-        .upload(path, file, { upsert: false });
-      if (upErr) {
+      try {
+        const r = await fetch('/api/documents/upload-url', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ searchId, fileName: file.name }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j?.token) throw new Error(j?.error || 'upload-url failed');
+        const { error: upErr } = await supabase.storage
+          .from('client-docs')
+          .uploadToSignedUrl(j.path, j.token, file, { contentType: file.type || undefined });
+        if (upErr) throw upErr;
+        saved.push({ path: j.path, name: file.name, mime: file.type || null, size: file.size });
+      } catch {
         failed++;
-        continue;
       }
-      const { data: inserted, error: insertErr } = await supabase
-        .from('documents')
-        .insert({
-          firm_id: firmId,
-          search_id: searchId,
-          name: file.name,
-          storage_path: path,
-          mime_type: file.type || null,
-          file_size: file.size || null,
-          folder,
-          visibility,
-        })
-        .select('id')
-        .single();
-      if (insertErr || !inserted) {
-        failed++;
-        continue;
-      }
-      // For a restricted document, record exactly who may see it.
-      if (visibility === 'restricted') {
-        const rows = parties
-          .filter((p) => chosen[p.key])
-          .map((p) => ({
-            document_id: inserted.id,
-            user_id: p.userId,
-            recipient_email: p.userId ? null : p.email,
-          }));
-        if (rows.length > 0) {
-          await supabase.from('document_recipients').insert(rows);
-        }
-      }
-      ok++;
     }
-    setPending(false);
-    if (ok > 0) {
-      toast.show(
-        ok + ' file' + (ok === 1 ? '' : 's') + ' uploaded' +
-          (failed > 0 ? ', ' + failed + ' failed' : '') +
-          '.',
-        { variant: failed === 0 ? 'success' : 'error' }
-      );
-    } else {
-      toast.show('Upload failed.', { variant: 'error' });
-    }
-    if (ok > 0) {
-      // Best-effort notify all parties.
-      fetch('/api/documents/notify', {
+    let notified = 0;
+    if (saved.length > 0) {
+      const rec = await fetch('/api/documents/record', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           searchId,
+          files: saved,
           folder,
-          names: files.slice(0, ok).map((f) => f.name),
           visibility,
-          // For restricted docs, only these people should be notified.
-          recipientEmails:
+          recipients:
             visibility === 'restricted'
-              ? parties
-                  .filter((p) => chosen[p.key] && p.email)
-                  .map((p) => p.email as string)
+              ? parties.filter((p) => chosen[p.key]).map((p) => ({ userId: p.userId, email: p.email }))
               : [],
         }),
-      }).catch(() => {});
+      });
+      const rj = await rec.json().catch(() => ({}));
+      if (!rec.ok || !rj?.ok) {
+        failed += saved.length;
+        saved.length = 0;
+        toast.show(rj?.error || 'Upload failed.', { variant: 'error' });
+      } else {
+        notified = rj.notified || 0;
+      }
+    }
+    setPending(false);
+    const ok = saved.length;
+    if (ok > 0) {
+      toast.show(
+        ok + ' file' + (ok === 1 ? '' : 's') + ' uploaded' +
+          (failed > 0 ? ', ' + failed + ' failed' : '') +
+          (notified > 0 ? ' · ' + notified + ' notified' : '') +
+          '.',
+        { variant: failed === 0 ? 'success' : 'error' }
+      );
       router.push(redirectTo || `/dashboard/deals/${searchId}`);
       router.refresh();
+    } else if (failed > 0) {
+      toast.show('Upload failed.', { variant: 'error' });
     }
   }
 

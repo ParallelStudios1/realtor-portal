@@ -138,6 +138,9 @@ export async function notifyDealParticipants(args: {
   html?: string;
   sms_text?: string;
   excludeUserId?: string | null;
+  /** Turn a channel off for this fan-out, e.g. SMS-only when a richer email
+   *  for the same event already went out (phase changes). */
+  channels?: { email?: boolean; sms?: boolean };
 }): Promise<number> {
   const service = getSupabaseServiceRoleClient();
 
@@ -182,6 +185,8 @@ export async function notifyDealParticipants(args: {
       text: args.text,
       html: args.html,
       sms_text: args.sms_text,
+      ...(args.channels?.email === false ? { email_enabled: false } : {}),
+      ...(args.channels?.sms === false ? { sms_enabled: false } : {}),
     });
   };
 

@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useFormStatus } from 'react-dom';
 import { acceptInviteAction } from './actions';
+import { AuthShell, AuthNotice } from '@/components/AuthShell';
 
 type Firm = {
   name: string;
@@ -35,476 +37,287 @@ type Invite = {
 };
 
 /**
- * The role-aware "you've been invited" landing.
- *
- * What it does:
- *  1. Shows a fully-branded splash with the inviting firm's logo + brand
- *     color so the recipient knows immediately who this is from.
- *  2. Explains the deal: who the principal client is, what kind of deal
- *     (buyer/seller/listing), and which phase it's in.
- *  3. Branches the call-to-action by role:
- *       realtor / co_realtor → "Set up your free Realtor Portal account
- *         to co-broker this deal" with firm-name field
- *       attorney             → "Set up your attorney account" - no firm
- *         field, attaches to host firm.
- *       buyer / seller       → "Set up your client account to track this
- *         deal" with just name + password
- *       other                → "Claim your access" - simple name + password
- *  4. Branches on existing-account state:
- *       existing user        → "Welcome back - sign in to accept"
- *       new user             → role-specific signup form
- *  5. Single button completes everything: account create, sign-in,
- *     deal-participant link, redirect to the right post-accept screen.
+ * "You've been added to a deal" — the landing for every invite link.
+ * Wears the inviting firm's brand, says who invited you and as what, and
+ * finishes everything (account, sign-in, deal access) in one step.
  */
 export function InviteClient({
   invite,
   expired,
   hasAccount,
   alreadySignedInAsRecipient,
+  error,
 }: {
   invite: Invite;
   expired: boolean;
   hasAccount: boolean;
   alreadySignedInAsRecipient: boolean;
+  error?: string | null;
 }) {
   const firm = invite.firm;
-  const search = invite.search;
-  const brand = firm?.brand_color || '#0F172A';
-  const accent = firm?.accent_color || brand;
-  const realtor = search?.realtor;
-  const firmName = firm?.name || 'the firm';
-  // Attorney-led deals have no realtor on the deal row — the inviter is the
-  // orchestrating attorney, and calling them "your realtor" reads wrong to
-  // everyone, especially the actual realtor being invited.
-  const attorneyLed = (search as any)?.orchestrated_by === 'attorney';
+  const search = invite.search as any;
+  const brandColor = firm?.brand_color || '#0F172A';
+  const attorneyLed = search?.orchestrated_by === 'attorney';
   const inviterName = attorneyLed
-    ? (search as any)?.attorney_name ||
-      (search as any)?.attorney_email ||
-      'The closing attorney'
-    : realtor?.full_name || realtor?.email || 'Your realtor';
-  const realtorName = inviterName;
+    ? search?.attorney_name || search?.attorney_email || 'The closing attorney'
+    : search?.realtor?.full_name || search?.realtor?.email || firm?.name || 'Your agent';
   const role = invite.role;
-  const roleLabel = roleToLabel(role);
   const isRealtor = role === 'realtor' || role === 'co_realtor';
-  const isAttorney = role === 'attorney';
   const isClient = role === 'buyer' || role === 'seller';
+  const dealPath = '/deal/' + invite.search_id;
+  const landing = isClient ? '/client' : isRealtor ? '/dashboard/deals/' + invite.search_id : dealPath;
 
   const [fullName, setFullName] = useState(invite.name || '');
   const [email, setEmail] = useState(invite.email || '');
   const [password, setPassword] = useState('');
-  const [firmName_, setFirmName] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [firmName, setFirmName] = useState('');
+
+  const brand = firm
+    ? { name: firm.name, logoUrl: firm.logo_url, color: firm.brand_color, tagline: firm.tagline }
+    : null;
+
+  const dealWord = search?.kind === 'seller' ? 'sale' : 'purchase';
+  const dealName = search?.client?.full_name || search?.name || null;
 
   if (invite.accepted_at) {
     return (
-      <Shell brand={brand} firm={firm}>
-        <h1 className="text-3xl font-bold tracking-tight">Already accepted</h1>
-        <p className="mt-2 text-sm text-ink-600">
-          This invite has already been accepted. Sign in to open the deal.
+      <AuthShell brand={brand}>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900">You&rsquo;re already set up</h1>
+        <p className="mt-1.5 text-sm text-ink-500">
+          This invitation has been accepted. Sign in to open the deal.
         </p>
-        <Link
-          href={
-            '/login?next=' +
-            encodeURIComponent(
-              isAttorney
-                ? '/attorney'
-                : isClient
-                  ? '/client'
-                  : '/dashboard/deals/' + invite.search_id
-            )
-          }
-          className="btn-primary mt-6 w-full justify-center"
-          style={{ backgroundColor: brand, color: '#fff' }}
-        >
-          Sign in
+        <Link href={dealPath} className="btn-primary mt-6 w-full" style={{ backgroundColor: brandColor }}>
+          Open the deal
         </Link>
-      </Shell>
+      </AuthShell>
     );
   }
 
   if (expired) {
     return (
-      <Shell brand={brand} firm={firm}>
-        <h1 className="text-3xl font-bold tracking-tight">Invite expired</h1>
-        <p className="mt-2 text-sm text-ink-600">
-          This invite link has expired. Ask {realtorName} to send you a
-          new one.
+      <AuthShell brand={brand}>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900">This invitation expired</h1>
+        <p className="mt-1.5 text-sm text-ink-500">
+          Enter your email on the deal page and we&rsquo;ll send you a fresh link.
         </p>
-      </Shell>
+        <Link href={dealPath} className="btn-primary mt-6 w-full" style={{ backgroundColor: brandColor }}>
+          Get a new link
+        </Link>
+      </AuthShell>
     );
   }
 
   if (alreadySignedInAsRecipient) {
-    // They're already signed in as the same email - just send them to
-    // the right place.
     return (
-      <Shell brand={brand} firm={firm}>
-        <h1 className="text-3xl font-bold tracking-tight">
-          Welcome back, {invite.name || invite.email}
+      <AuthShell brand={brand}>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900">
+          Welcome back{invite.name ? `, ${invite.name.split(' ')[0]}` : ''}
         </h1>
-        <p className="mt-2 text-sm text-ink-600">
-          You&rsquo;re already signed in. Open the deal to keep going.
-        </p>
-        <Link
-          href={
-            isAttorney
-              ? '/attorney'
-              : isClient
-                ? '/client'
-                : '/dashboard/deals/' + invite.search_id
-          }
-          className="btn-primary mt-6 w-full justify-center"
-          style={{ backgroundColor: brand, color: '#fff' }}
-        >
-          Open the deal &rarr;
+        <p className="mt-1.5 text-sm text-ink-500">You&rsquo;re signed in. Open the deal to keep going.</p>
+        <Link href={landing} className="btn-primary mt-6 w-full" style={{ backgroundColor: brandColor }}>
+          Open the deal
         </Link>
-      </Shell>
+      </AuthShell>
     );
   }
 
-  // Existing-account branch: just collect the password and sign them in.
+  const intro = (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight text-ink-900">
+        You&rsquo;ve been added as {roleWord(role)}
+      </h1>
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-500">
+        <span className="font-medium text-ink-800">{inviterName}</span>
+        {firm?.name && !String(inviterName).includes(firm.name) ? ` at ${firm.name}` : ''} added you to{' '}
+        {dealName ? (
+          <>
+            the <span className="font-medium text-ink-800">{dealName}</span> {dealWord}
+          </>
+        ) : (
+          `a ${dealWord}`
+        )}
+        .
+      </p>
+      {error && (
+        <div className="mt-5">
+          <AuthNotice tone="error">{error}</AuthNotice>
+        </div>
+      )}
+    </>
+  );
+
   if (hasAccount) {
     return (
-      <Shell brand={brand} firm={firm}>
-        <Header
-          firmName={firmName}
-          realtorName={realtorName}
-          roleLabel={roleLabel}
-          search={search}
-        />
-        <form
-          action={acceptInviteAction}
-          className="mt-6 space-y-4"
-          onSubmit={() => setSubmitting(true)}
-        >
+      <AuthShell brand={brand}>
+        {intro}
+        <form action={acceptInviteAction} className="mt-6 space-y-4">
           <input type="hidden" name="token" value={invite.token} />
           <input type="hidden" name="full_name" value={fullName || invite.name || ''} />
-          <Field
-            label="Email"
-            name="email"
-            type="email"
-            defaultValue={invite.email || ''}
-            disabled
-          />
-          <Field
-            label="Password"
-            name="password"
-            type="password"
-            placeholder="Your Realtor Portal password"
-            required
-            value={password}
-            onChange={setPassword}
-          />
-          <Submit submitting={submitting} brand={brand} label="Open the deal &rarr;" />
+          <input type="hidden" name="email" value={invite.email || ''} />
+          <div>
+            <label className="label">Email</label>
+            <div className="input mt-1.5 bg-ink-50 text-ink-500">{invite.email}</div>
+          </div>
+          <div>
+            <div className="flex items-baseline justify-between">
+              <label htmlFor="invite-password" className="label">
+                Password
+              </label>
+              <Link
+                href={
+                  '/login?mode=link&email=' +
+                  encodeURIComponent(invite.email || '') +
+                  '&next=' +
+                  encodeURIComponent(dealPath)
+                }
+                className="text-xs font-medium text-ink-500 hover:text-ink-900"
+              >
+                Forgot it? Email me a link
+              </Link>
+            </div>
+            <input
+              id="invite-password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="input mt-1.5"
+            />
+          </div>
+          <Submit brand={brandColor} label="Open the deal" />
         </form>
-        <p className="mt-4 text-xs text-ink-500">
-          Forgot your password? <Link href="/login" className="underline">Reset it</Link>.
-        </p>
-      </Shell>
+      </AuthShell>
     );
   }
 
-  // New-account branch: role-specific form.
   return (
-    <Shell brand={brand} firm={firm}>
-      <Header
-        firmName={firmName}
-        realtorName={realtorName}
-        roleLabel={roleLabel}
-        search={search}
-      />
-
-      {/* Role-specific explainer block. */}
-      <RoleExplainer
-        role={role}
-        firmName={firmName}
-        brand={accent}
-      />
-
-      <form
-        action={acceptInviteAction}
-        className="mt-6 space-y-4"
-        onSubmit={() => setSubmitting(true)}
-      >
+    <AuthShell brand={brand}>
+      {intro}
+      <p className="mt-4 rounded-xl bg-ink-50 px-3.5 py-3 text-sm leading-relaxed text-ink-600">
+        {explainer(role, firm?.name || 'the firm')}
+      </p>
+      <form action={acceptInviteAction} className="mt-6 space-y-4">
         <input type="hidden" name="token" value={invite.token} />
-        <Field
-          label="Your name"
-          name="full_name"
-          placeholder="Jane Smith"
-          required
-          value={fullName}
-          onChange={setFullName}
-        />
-        <Field
-          label="Email"
-          name="email"
-          type="email"
-          required
-          value={email}
-          onChange={setEmail}
-        />
+        <Field label="Your name" name="full_name" value={fullName} onChange={setFullName} autoComplete="name" />
+        <Field label="Email" name="email" type="email" value={email} onChange={setEmail} autoComplete="email" />
         {isRealtor && (
           <Field
-            label="Your firm or brokerage"
+            label="Your brokerage"
             name="firm_name"
-            placeholder="Acme Realty"
-            hint="If you don't have one, put your own name - you can change this later."
-            value={firmName_}
+            value={firmName}
             onChange={setFirmName}
+            required={false}
+            hint="Optional. You can change it later."
           />
         )}
         <Field
-          label="Set a password"
+          label="Create a password"
           name="password"
           type="password"
-          placeholder="At least 8 characters"
-          required
-          minLength={8}
           value={password}
           onChange={setPassword}
+          minLength={8}
+          autoComplete="new-password"
+          hint="At least 8 characters."
         />
-
-        <Submit
-          submitting={submitting}
-          brand={brand}
-          label={
-            isRealtor
-              ? 'Set up free firm & open the deal &rarr;'
-              : isAttorney
-                ? 'Open my attorney dashboard &rarr;'
-                : isClient
-                  ? 'Open my deal &rarr;'
-                  : 'Claim access &rarr;'
-          }
-        />
+        <Submit brand={brandColor} label={isRealtor ? 'Join and open the deal' : 'Open the deal'} />
       </form>
-    </Shell>
+    </AuthShell>
   );
 }
 
-function roleToLabel(role: string): string {
+function roleWord(role: string): string {
   switch (role) {
     case 'realtor':
-      return 'co-broker';
+      return 'the realtor';
     case 'co_realtor':
       return 'co-realtor';
     case 'attorney':
-      return 'attorney';
+      return 'the attorney';
     case 'buyer':
-      return 'buyer';
+      return 'a buyer';
     case 'seller':
-      return 'seller';
+      return 'a seller';
     case 'inspector':
-      return 'inspector';
+      return 'the inspector';
     case 'lender':
-      return 'lender';
+      return 'the lender';
     case 'mortgage_broker':
-      return 'mortgage broker';
+      return 'the mortgage broker';
+    case 'title_agent':
+      return 'the title agent';
+    case 'appraiser':
+      return 'the appraiser';
     default:
-      return 'party';
+      return 'a party';
   }
 }
 
-function Shell({
-  brand,
-  firm,
-  children,
-}: {
-  brand: string;
-  firm: { name: string; logo_url: string | null; tagline: string | null } | null;
-  children: React.ReactNode;
-}) {
-  return (
-    <main className="min-h-screen bg-ink-50 py-10">
-      <div className="mx-auto max-w-md px-6">
-        <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft-lg">
-          {/* Branded header strip */}
-          <div className="flex items-center gap-3 px-6 py-4" style={{ backgroundColor: brand }}>
-            {firm?.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={firm.logo_url}
-                alt={firm.name}
-                className="h-9 w-9 rounded-md bg-white object-contain p-1"
-              />
-            ) : (
-              <span className="inline-block h-9 w-9 rounded-md bg-white/15" />
-            )}
-            <div className="min-w-0 text-white">
-              <div className="truncate text-sm font-semibold">
-                {firm?.name || 'Realtor Portal'}
-              </div>
-              {firm?.tagline && (
-                <div className="truncate text-[11px] opacity-80">
-                  {firm.tagline}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="p-7">{children}</div>
-        </div>
-        <p className="mt-4 text-center text-[11px] font-medium text-ink-400">
-          Realtor Portal
-        </p>
-      </div>
-    </main>
-  );
-}
-
-function Header({
-  firmName,
-  realtorName,
-  roleLabel,
-  search,
-}: {
-  firmName: string;
-  realtorName: string;
-  roleLabel: string;
-  search: Search | null;
-}) {
-  const principal =
-    search?.client?.full_name || search?.client?.email || 'their client';
-  const kindWord =
-    search?.kind === 'seller' ? 'listing' : `${search?.kind || 'real-estate'} deal`;
-  return (
-    <div>
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-        You&rsquo;re invited as <span className="capitalize">{roleLabel}</span>
-      </h1>
-      <p className="mt-2 text-sm text-ink-600">
-        <strong>{realtorName}</strong> at <strong>{firmName}</strong> added you
-        to a {kindWord}
-        {search?.client?.full_name || search?.client?.email
-          ? ' for ' + principal
-          : ''}
-        {search?.name ? ' - ' + search.name : ''}.
-      </p>
-    </div>
-  );
-}
-
-function RoleExplainer({
-  role,
-  firmName,
-  brand,
-}: {
-  role: string;
-  firmName: string;
-  brand: string;
-}) {
-  let title = '';
-  let bullets: string[] = [];
-  if (role === 'realtor' || role === 'co_realtor') {
-    title = 'How co-brokering works';
-    bullets = [
-      `You get a free Realtor Portal account with your OWN firm.`,
-      `On this deal, all premium features are covered by ${firmName} - no plan needed.`,
-      `For your own clients and listings, your free trial starts now; pick a plan later.`,
-    ];
-  } else if (role === 'attorney') {
-    title = 'Your attorney dashboard';
-    bullets = [
-      `You'll see this deal and any others ${firmName} adds you to.`,
-      `Track key dates, contract status, and message the realtor + parties.`,
-      `No fee - you're a guest on the firm's plan.`,
-    ];
-  } else if (role === 'buyer' || role === 'seller') {
-    title = 'Your client portal';
-    bullets = [
-      `Track every step of your deal - offer, contract, closing.`,
-      `Message your realtor, view documents, see important dates.`,
-      `Use the mobile app to get push notifications when things change.`,
-    ];
-  } else {
-    title = 'Your access on this deal';
-    bullets = [
-      `You'll see whatever the realtor shared with you on this specific deal.`,
-      `Documents, dates, messages - depending on your role.`,
-    ];
-  }
-  return (
-    <div
-      className="mt-5 rounded-lg border p-3 text-xs"
-      style={{ borderColor: brand + '40', backgroundColor: brand + '0C' }}
-    >
-      <p className="font-semibold text-ink-900">{title}</p>
-      <ul className="mt-1.5 space-y-1 text-ink-700">
-        {bullets.map((b, i) => (
-          <li key={i} className="flex gap-1.5">
-            <span style={{ color: brand }}>•</span>
-            <span>{b}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+function explainer(role: string, firmName: string): string {
+  if (role === 'realtor' || role === 'co_realtor')
+    return `Your account is free. You'll see this deal's documents, dates and messages, and can add documents yourself. ${firmName} covers everything on this deal.`;
+  if (role === 'attorney')
+    return 'Free for you. Review the contract, documents, signing status and key dates, and message every party in one place.';
+  if (role === 'buyer' || role === 'seller')
+    return "Follow every step from offer to closing, see your documents and dates, and message your team. There's a phone app too, for updates as they happen.";
+  return "Free for you. You'll see the parts of this deal that were shared with you — documents, dates and messages, depending on your role.";
 }
 
 function Field({
   label,
   name,
   type = 'text',
-  placeholder,
-  hint,
-  required,
-  minLength,
   value,
-  defaultValue,
-  disabled,
   onChange,
+  minLength,
+  hint,
+  required = true,
+  autoComplete,
 }: {
   label: string;
   name: string;
   type?: string;
-  placeholder?: string;
+  value: string;
+  onChange: (v: string) => void;
+  minLength?: number;
   hint?: string;
   required?: boolean;
-  minLength?: number;
-  value?: string;
-  defaultValue?: string;
-  disabled?: boolean;
-  onChange?: (v: string) => void;
+  autoComplete?: string;
 }) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={'inv-' + name} className="label">
         {label}
       </label>
       <input
-        id={name}
+        id={'inv-' + name}
         name={name}
         type={type}
         required={required}
         minLength={minLength}
-        placeholder={placeholder}
-        defaultValue={defaultValue}
-        value={onChange ? value : undefined}
-        onChange={onChange ? (e) => onChange(e.target.value) : undefined}
-        disabled={disabled}
-        className="input mt-1.5 disabled:bg-ink-50 disabled:text-ink-500"
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="input mt-1.5"
       />
       {hint && <p className="mt-1 text-xs text-ink-500">{hint}</p>}
     </div>
   );
 }
 
-function Submit({
-  submitting,
-  brand,
-  label,
-}: {
-  submitting: boolean;
-  brand: string;
-  label: string;
-}) {
+function Submit({ brand, label }: { brand: string; label: string }) {
+  const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={submitting}
-      data-loading={submitting ? 'true' : undefined}
-      className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-soft-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+      disabled={pending}
+      data-loading={pending ? 'true' : undefined}
+      className="btn-primary w-full"
       style={{ backgroundColor: brand }}
-      dangerouslySetInnerHTML={{ __html: submitting ? 'Working&hellip;' : label }}
-    />
+    >
+      {pending ? 'One moment…' : label}
+    </button>
   );
 }

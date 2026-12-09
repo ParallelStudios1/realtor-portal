@@ -40,6 +40,8 @@ export async function middleware(req: NextRequest) {
     // Mobile→web session hand-off. Tokens live in the URL fragment (never
     // sent to the server); the page itself must be public to receive them.
     path.startsWith('/auth/bridge') ||
+    // One-time sign-in links ("Email me a sign-in link") land here.
+    path.startsWith('/auth/confirm') ||
     // Post-invite hand-off that pushes phones into the native app.
     path.startsWith('/open-app') ||
     // Public seller-lead AVM landing page. Lives at /value/[firmSlug] and
@@ -127,7 +129,20 @@ export async function middleware(req: NextRequest) {
       }
       return false; // suspended / past_due / cancelled with no sub
     })();
-    if (!planActive) {
+    // A deal hosted by ANOTHER firm (a cross-firm guest, e.g. the realtor on
+    // an attorney's deal) runs on the host firm's plan, not this user's own —
+    // their lapsed trial must not lock them out of it.
+    const guestDealId = path.match(/^\/dashboard\/deals\/([0-9a-f-]{36})(?:\/|$)/i)?.[1];
+    let guestDeal = false;
+    if (!planActive && guestDealId) {
+      const { data: hosted } = await supabase
+        .from('client_searches')
+        .select('firm_id')
+        .eq('id', guestDealId)
+        .maybeSingle();
+      guestDeal = !!hosted && (hosted as any).firm_id !== firmId;
+    }
+    if (!planActive && !guestDeal) {
       const url = req.nextUrl.clone();
       url.pathname = '/dashboard/billing';
       url.search = '?locked=1';

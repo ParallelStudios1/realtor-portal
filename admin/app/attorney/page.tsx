@@ -280,7 +280,7 @@ export default async function AttorneyDashboardPage() {
               return (
                 <li key={d.id}>
                   <Link
-                    href={`/attorney/deals/${d.id}`}
+                    href={`/deal/${d.id}`}
                     className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 transition hover:bg-ink-50"
                   >
                     <div

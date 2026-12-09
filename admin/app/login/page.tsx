@@ -1,52 +1,80 @@
 import Link from 'next/link';
 import { loginAction } from './actions';
+import { AuthShell, AuthNotice } from '@/components/AuthShell';
+import { SigninLinkForm } from '@/components/SigninLinkForm';
 
-export const metadata = { title: 'Sign in · Realtor Portal' };
+export const metadata = { title: 'Sign in' };
 
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: { error?: string; notice?: string; next?: string };
+  searchParams: {
+    error?: string;
+    notice?: string;
+    next?: string;
+    email?: string;
+    sent?: string;
+    mode?: string;
+  };
 }) {
+  const next =
+    searchParams.next && searchParams.next.startsWith('/') && !searchParams.next.startsWith('//')
+      ? searchParams.next
+      : '/dashboard';
+  const linkMode = searchParams.mode === 'link' || searchParams.sent === '1';
+  const qs = (extra: Record<string, string>) => {
+    const sp = new URLSearchParams();
+    if (searchParams.next) sp.set('next', searchParams.next);
+    if (searchParams.email) sp.set('email', searchParams.email);
+    for (const [k, v] of Object.entries(extra)) sp.set(k, v);
+    return '/login?' + sp.toString();
+  };
+
   return (
-    <main className="min-h-screen bg-ink-50 py-12">
-      <div className="mx-auto max-w-md px-6">
-        <Link
-          href="/"
-          className="mb-8 inline-flex items-center gap-1 text-sm text-ink-600 transition hover:text-ink-900"
-        >
-          <span aria-hidden>←</span> Back to home
-        </Link>
+    <AuthShell>
+      <h1 className="text-2xl font-semibold tracking-tight text-ink-900">
+        {searchParams.sent === '1' ? 'Check your email' : 'Sign in'}
+      </h1>
+      <p className="mt-1.5 text-sm text-ink-500">
+        {searchParams.sent === '1'
+          ? `If ${searchParams.email || 'that address'} has a Realtor Portal account or is on a deal, a link is on its way. It works once and expires in an hour.`
+          : linkMode
+            ? "We'll email you a link that signs you in. No password needed."
+            : 'Welcome back.'}
+      </p>
 
-        <div className="rounded-2xl border border-ink-200 bg-white p-8 shadow-soft-lg">
-          <div className="mb-1 flex items-center gap-2">
-            <img src="/logo.png" alt="" className="h-7 w-7 rounded-lg" />
-            <span className="text-sm font-bold tracking-tight">Realtor Portal</span>
-          </div>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight">
-            Welcome back
-          </h1>
-          <p className="mt-1 text-sm text-ink-600">
-            Sign in to your firm dashboard.
-          </p>
+      <div className="mt-5 space-y-3 empty:hidden">
+        {searchParams.notice && <AuthNotice>{searchParams.notice}</AuthNotice>}
+        {searchParams.error && <AuthNotice tone="error">{searchParams.error}</AuthNotice>}
+      </div>
 
-          {searchParams.notice && (
-            <div className="mt-4 rounded-lg border border-ink-200 bg-ink-100 p-3 text-sm text-ink-900">
-              {searchParams.notice}
-            </div>
-          )}
-          {searchParams.error && (
-            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-              {searchParams.error}
-            </div>
-          )}
-
+      {searchParams.sent === '1' ? (
+        <div className="mt-6 space-y-3">
+          <Link href={qs({ mode: 'link' })} className="btn-secondary w-full">
+            Send another link
+          </Link>
+          <Link href={qs({})} className="btn-ghost w-full">
+            Sign in with a password instead
+          </Link>
+        </div>
+      ) : linkMode ? (
+        <div className="mt-6">
+          <SigninLinkForm
+            next={next}
+            back="/login"
+            defaultEmail={searchParams.email}
+          />
+          <Link
+            href={qs({ mode: 'password' })}
+            className="mt-4 block text-center text-sm font-medium text-ink-600 hover:text-ink-900"
+          >
+            Use a password instead
+          </Link>
+        </div>
+      ) : (
+        <>
           <form action={loginAction} className="mt-6 space-y-4">
-            <input
-              type="hidden"
-              name="next"
-              value={searchParams.next || '/dashboard'}
-            />
+            <input type="hidden" name="next" value={next} />
             <div>
               <label htmlFor="login-email" className="label">
                 Email
@@ -57,14 +85,24 @@ export default function LoginPage({
                 type="email"
                 required
                 autoComplete="email"
+                inputMode="email"
+                defaultValue={searchParams.email || ''}
                 className="input mt-1.5"
-                placeholder="you@firm.com"
+                placeholder="you@example.com"
               />
             </div>
             <div>
-              <label htmlFor="login-password" className="label">
-                Password
-              </label>
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="login-password" className="label">
+                  Password
+                </label>
+                <Link
+                  href={qs({ mode: 'link' })}
+                  className="text-xs font-medium text-ink-500 hover:text-ink-900"
+                >
+                  Forgot it?
+                </Link>
+              </div>
               <input
                 id="login-password"
                 name="password"
@@ -72,43 +110,37 @@ export default function LoginPage({
                 required
                 autoComplete="current-password"
                 className="input mt-1.5"
-                placeholder="••••••••"
               />
             </div>
-
-            <button type="submit" className="btn-primary mt-2 w-full">
+            <button type="submit" className="btn-primary w-full">
               Sign in
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-ink-600">
-            New here?{' '}
-            <Link
-              href={
-                searchParams.next
-                  ? '/signup?role=realtor&next=' +
-                    encodeURIComponent(searchParams.next)
-                  : '/signup'
-              }
-              className="font-semibold text-ink-900 hover:text-ink-900"
-            >
-              Start a free trial →
-            </Link>
-          </p>
-        </div>
-
-        <p className="mt-6 text-center text-xs text-ink-400">
-          By signing in you agree to our{' '}
-          <Link href="/terms" className="underline hover:text-ink-700">
-            Terms
-          </Link>{' '}
-          and{' '}
-          <Link href="/privacy" className="underline hover:text-ink-700">
-            Privacy Policy
+          <div className="my-5 flex items-center gap-3 text-xs text-ink-400">
+            <span className="h-px flex-1 bg-ink-200" />
+            or
+            <span className="h-px flex-1 bg-ink-200" />
+          </div>
+          <Link href={qs({ mode: 'link' })} className="btn-secondary w-full">
+            Email me a sign-in link
           </Link>
-          .
-        </p>
-      </div>
-    </main>
+        </>
+      )}
+
+      <p className="mt-6 border-t border-ink-100 pt-5 text-center text-sm text-ink-500">
+        New to Realtor Portal?{' '}
+        <Link
+          href={
+            searchParams.next
+              ? '/signup?next=' + encodeURIComponent(searchParams.next)
+              : '/signup'
+          }
+          className="font-semibold text-ink-900 hover:underline"
+        >
+          Create an account
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

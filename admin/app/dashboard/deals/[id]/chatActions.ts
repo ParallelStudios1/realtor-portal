@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { isDealStaff } from '@/lib/staff';
+import { getDealAccess } from '@/lib/dealAccess';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { notifyDealParticipants } from '@/lib/notify';
@@ -56,49 +56,21 @@ async function authorizeDealChat(
 ): Promise<{ error: string } | Authorized> {
   const me = await getMe();
   if (!me?.user_id) return { error: 'Not authenticated.' };
-
-  const service = getSupabaseServiceRoleClient();
-  const { data: deal } = await service
-    .from('client_searches')
-    .select('id, firm_id, client_id')
-    .eq('id', searchId)
-    .maybeSingle();
-  if (!deal) return { error: 'Deal not found.' };
-
-  const d = deal as { id: string; firm_id: string; client_id: string | null };
-
-  // 1. Firm staff on the deal's host firm.
-  const isStaffSameFirm =
-    !!me.firm_id &&
-    me.firm_id === d.firm_id &&
-    isDealStaff(me);
-
-  // 2. Principal client.
-  const isPrincipalClient = d.client_id === me.user_id;
-
-  // 3. Participant with can_view_messages.
-  let isMsgParticipant = false;
-  if (!isStaffSameFirm && !isPrincipalClient) {
-    const orClauses = [
-      `user_id.eq.${me.user_id}`,
-      me.email ? `external_email.ilike.${me.email}` : null,
-    ]
-      .filter(Boolean)
-      .join(',');
-    const { data: rows } = await service
-      .from('deal_participants')
-      .select('id, can_view_messages')
-      .eq('search_id', searchId)
-      .or(orClauses)
-      .limit(5);
-    isMsgParticipant = (rows || []).some((r: any) => r.can_view_messages === true);
-  }
-
-  if (!isStaffSameFirm && !isPrincipalClient && !isMsgParticipant) {
+  // Same rule as the deal page: host staff, the principal client, the
+  // attorney, the realtor / co-realtor, or any party with message access.
+  const access = await getDealAccess(searchId, me as any);
+  if (!access) return { error: 'Deal not found.' };
+  if (!access.hasAccess || !access.canSeeMessages) {
     return { error: 'You do not have access to this deal chat.' };
   }
-
-  return { me, deal: d };
+  return {
+    me,
+    deal: {
+      id: access.deal.id,
+      firm_id: access.deal.firm_id,
+      client_id: access.deal.client_id,
+    },
+  };
 }
 
 /**

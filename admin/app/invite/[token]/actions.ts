@@ -28,7 +28,7 @@ export async function acceptInviteAction(formData: FormData) {
   const { data: invite } = await service
     .from('deal_invites')
     .select(
-      'id, token, role, name, email, phone, search_id, firm_id, expires_at, accepted_at'
+      'id, token, role, name, email, phone, search_id, firm_id, participant_id, expires_at, accepted_at'
     )
     .eq('token', token)
     .maybeSingle();
@@ -114,82 +114,80 @@ export async function acceptInviteAction(formData: FormData) {
     authUserId = created!.user!.id;
   }
 
-  // 2. Create/upsert their public.users row with the right firm_id + role.
-  if (isRealtor) {
-    // Realtors get their own firm - they are NOT a member of the host firm.
-    // If they already have a public.users row, leave their firm alone.
-    const { data: existingRow } = await service
-      .from('users')
-      .select('id, firm_id')
-      .eq('id', authUserId)
-      .maybeSingle();
-    if (!existingRow?.firm_id) {
-      // Spin up a new firm in trial. Slug derived from firmName or email.
-      const slugBase = (firmName || email.split('@')[0] || 'firm')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 40);
-      let slug = slugBase || 'firm';
-      for (let i = 0; i < 5; i++) {
-        const { data: clash } = await service
-          .from('firms')
-          .select('id')
-          .eq('slug', slug)
-          .maybeSingle();
-        if (!clash) break;
-        slug = `${slugBase}-${Math.random().toString(36).slice(2, 6)}`;
-      }
-      const { data: firm } = await service
-        .from('firms')
-        .insert({
-          name:
-            firmName ||
-            fullName.split(' ').slice(-1).join(' ') + ' Real Estate',
-          slug,
-          status: 'trial',
-        })
-        .select('id')
-        .single();
-      if (!firm) {
-        redirect('/invite/' + token + '?error=firm_create_failed');
-      }
-      await service.from('users').upsert(
-        {
-          id: authUserId,
-          firm_id: (firm as any).id,
-          email,
-          full_name: fullName,
-          role: 'firm_admin',
-        },
-        { onConflict: 'id' }
-      );
+  // 2. Make sure they have a public.users row. Someone who ALREADY belongs to
+  //    a firm keeps it — accepting an invite must never move an attorney out
+  //    of their own practice, or a client out of their realtor's firm. Only
+  //    brand-new accounts are attached here.
+  const { data: existingRow } = await service
+    .from('users')
+    .select('id, firm_id, full_name')
+    .eq('id', authUserId)
+    .maybeSingle();
+  const hasHome = !!existingRow?.firm_id;
+
+  if (hasHome) {
+    if (!existingRow?.full_name && fullName) {
+      await service.from('users').update({ full_name: fullName }).eq('id', authUserId);
     }
-  } else if (isAttorney) {
-    // Attorneys join the host firm with role=attorney.
+  } else if (isRealtor) {
+    // Realtors get their own firm (free trial) — they are not members of the
+    // host firm; the host's plan covers them on this deal.
+    const slugBase = (firmName || email.split('@')[0] || 'firm')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40);
+    let slug = slugBase || 'firm';
+    for (let i = 0; i < 5; i++) {
+      const { data: clash } = await service
+        .from('firms')
+        .select('id')
+        .eq('slug', slug)
+        .maybeSingle();
+      if (!clash) break;
+      slug = `${slugBase}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    const { data: firm } = await service
+      .from('firms')
+      .insert({
+        name: firmName || fullName.split(' ').slice(-1).join(' ') + ' Real Estate',
+        slug,
+        status: 'trial',
+      })
+      .select('id')
+      .single();
+    if (!firm) {
+      redirect('/invite/' + token + '?error=firm_create_failed');
+    }
+    await service.from('users').upsert(
+      {
+        id: authUserId,
+        firm_id: (firm as any).id,
+        email,
+        full_name: fullName,
+        role: 'firm_admin',
+      },
+      { onConflict: 'id' }
+    );
+  } else {
+    // Attorneys attach to the host firm as a guest attorney; buyers, sellers
+    // and every other party (inspector, lender, title…) attach as a client so
+    // RLS treats them as a participant on this deal.
     await service.from('users').upsert(
       {
         id: authUserId,
         firm_id: inv.firm_id,
         email,
         full_name: fullName,
-        role: 'attorney',
+        role: isAttorney ? 'attorney' : 'client',
       },
       { onConflict: 'id' }
     );
-  } else if (isClient) {
-    // Buyer/seller clients join the host firm with role=client.
-    await service.from('users').upsert(
-      {
-        id: authUserId,
-        firm_id: inv.firm_id,
-        email,
-        full_name: fullName,
-        role: 'client',
-      },
-      { onConflict: 'id' }
-    );
-    // Link the deal's principal client if it's vacant.
+  }
+
+  // The first buyer/seller to accept becomes the deal's principal client when
+  // that seat is empty.
+  if (isClient) {
     await service
       .from('client_searches')
       .update({ client_id: authUserId })
@@ -199,21 +197,6 @@ export async function acceptInviteAction(formData: FormData) {
         () => null,
         () => null
       );
-  } else {
-    // Inspector / lender / mortgage broker / "other" - give them a
-    // minimal user row attached to the host firm with role='client' so
-    // RLS treats them as a deal participant. They primarily access via
-    // the deal_participants row, not their own firm.
-    await service.from('users').upsert(
-      {
-        id: authUserId,
-        firm_id: inv.firm_id,
-        email,
-        full_name: fullName,
-        role: 'client',
-      },
-      { onConflict: 'id' }
-    );
   }
 
   // 3. Backfill deal_participants.user_id so RLS lookups by auth.uid()
@@ -239,30 +222,27 @@ export async function acceptInviteAction(formData: FormData) {
     password: finalPassword,
   });
   if (signInError) {
-    // They have an account but no password - send them to /login with a
-    // helpful preset rather than dropping a hard error.
+    // Wrong or forgotten password on an existing account. The invite is
+    // already linked above, so offer the passwordless link straight to the
+    // deal instead of a dead end.
     redirect(
-      '/login?next=' +
-        encodeURIComponent(
-          isAttorney
-            ? '/attorney'
-            : isClient
-              ? '/client'
-              : '/dashboard/deals/' + inv.search_id
-        ) +
+      '/login?mode=link&email=' +
+        encodeURIComponent(email) +
+        '&next=' +
+        encodeURIComponent('/deal/' + inv.search_id) +
         '&notice=' +
-        encodeURIComponent('Use your existing password to sign in.')
+        encodeURIComponent(
+          "That password didn't match. We can email you a link that signs you in instead."
+        )
     );
   }
 
   // 6. Route by role to the right post-accept landing.
-  const webDest = isAttorney
-    ? '/attorney'
-    : isClient
-      ? '/client'
-      : isRealtor
-        ? '/dashboard/deals/' + inv.search_id
-        : '/deal/' + inv.search_id;
+  const webDest = isClient
+    ? '/client'
+    : isRealtor
+      ? '/dashboard/deals/' + inv.search_id
+      : '/deal/' + inv.search_id;
 
   // Phones get pushed into the native app — that's where deals are meant to
   // be followed. The interstitial tries the app scheme, falls back to the

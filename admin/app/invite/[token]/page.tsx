@@ -4,7 +4,7 @@ import { getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { InviteClient } from './InviteClient';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: "You've been invited · Realtor Portal" };
+export const metadata = { title: "You've been added to a deal" };
 
 /**
  * /invite/[token] - the canonical "you've been invited" landing.
@@ -26,10 +26,20 @@ export const metadata = { title: "You've been invited · Realtor Portal" };
  *   - new client (buyer/seller) → attach to host firm as role=client, then deal
  *   - new other party → create a minimal user, then deal
  */
+const ERRORS: Record<string, string> = {
+  expired: 'This invitation expired.',
+  missing_email: 'Enter your email address.',
+  missing_name: 'Enter your name.',
+  password_required: 'Create a password with at least 8 characters.',
+  firm_create_failed: "We couldn't set up your account. Try again in a moment.",
+};
+
 export default async function InvitePage({
   params,
+  searchParams,
 }: {
   params: { token: string };
+  searchParams?: { error?: string };
 }) {
   const service = getSupabaseServiceRoleClient();
 
@@ -85,6 +95,11 @@ export default async function InvitePage({
       expired={expired}
       hasAccount={hasAccount}
       alreadySignedInAsRecipient={!!alreadySignedInAsRecipient}
+      error={
+        searchParams?.error
+          ? ERRORS[searchParams.error] || decodeURIComponent(searchParams.error)
+          : null
+      }
     />
   );
 }

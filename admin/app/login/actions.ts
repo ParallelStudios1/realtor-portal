@@ -48,3 +48,50 @@ export async function logoutAction() {
   await supabase.auth.signOut();
   redirect('/');
 }
+
+/**
+ * "Email me a sign-in link". Always answers the same way whether or not the
+ * address has an account or is on the deal, so it never reveals either.
+ * `back` is where to return with the confirmation (the login page or a deal).
+ */
+export async function requestSigninLinkAction(formData: FormData) {
+  const email = ((formData.get('email') as string | null) || '').trim().toLowerCase();
+  const rawNext = (formData.get('next') as string | null) || '/dashboard';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
+  const dealId = ((formData.get('deal_id') as string | null) || '').trim() || null;
+  const rawBack = (formData.get('back') as string | null) || '/login';
+  const back = rawBack.startsWith('/') && !rawBack.startsWith('//') ? rawBack : '/login';
+
+  const withParams = (params: Record<string, string>) => {
+    const [path, query] = back.split('?');
+    const sp = new URLSearchParams(query || '');
+    for (const [k, v] of Object.entries(params)) sp.set(k, v);
+    return path + '?' + sp.toString();
+  };
+
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    redirect(withParams({ next, error: 'Enter a valid email address.' }));
+  }
+
+  const { sendSigninLink } = await import('@/lib/signinLink');
+  const r = await sendSigninLink({ email, next, dealId });
+  if (!r.sent && r.reason === 'throttled') {
+    redirect(
+      withParams({
+        next,
+        email,
+        notice: 'We just sent a link to that address. Give it a minute, and check spam.',
+      })
+    );
+  }
+  redirect(withParams({ next, email, sent: '1' }));
+}
+
+/** Sign out, then come back to sign in with a different account. */
+export async function switchAccountAction(formData: FormData) {
+  const rawNext = (formData.get('next') as string | null) || '/dashboard';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
+  const supabase = getSupabaseServerClient();
+  await supabase.auth.signOut();
+  redirect('/login?next=' + encodeURIComponent(next));
+}

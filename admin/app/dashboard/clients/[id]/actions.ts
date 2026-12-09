@@ -284,6 +284,7 @@ export async function updatePhaseAction(
       await emailEveryoneOnPhaseChange({
         searchId: a.search.id,
         newPhase: phase,
+        actorUserId: a.me.user_id,
       });
     } catch {}
     // SMS milestone announcement - short, punchy, links to the deal.
@@ -299,6 +300,8 @@ export async function updatePhaseAction(
         html: `<p>${escapeHtml(celebration)}</p><p><a href="${dealUrl}">Open the deal &rarr;</a></p>`,
         sms_text: celebration + ' - ' + dealUrl,
         excludeUserId: a.me.user_id,
+        // The phase email above already covers email; this is the text.
+        channels: { email: false },
       });
     } catch (e: any) {
       console.error('[updatePhaseAction] notify failed', e?.message || e);
@@ -1134,6 +1137,7 @@ export async function goUnderContractAction(
       message: payload.message,
       contractUrl: payload.contract_url || null,
       importantDates: dates,
+      actorUserId: a.me.user_id,
     });
   } catch {}
 

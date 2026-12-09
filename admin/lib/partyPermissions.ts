@@ -39,16 +39,21 @@ export type PartyPermissions = {
  * Return the default can_view_* flags for a given party role.
  *
  * Defaults table:
- *   co_realtor                       docs T · dates T · messages T · financials T
+ *   realtor / co_realtor             docs T · dates T · messages T · financials T
  *   attorney                         docs T · dates T · messages T · financials T
  *   buyer / seller                   docs T · dates T · messages T · financials T
  *   lender / mortgage_broker /
  *     title_agent                    docs T · dates T · messages F · financials T
  *   inspector / appraiser            docs F · dates T · messages F · financials F
  *   other                            docs F · dates T · messages F · financials F
+ *
+ * 'realtor' was once missing here and fell through to `other`, which locked
+ * the realtor on every attorney-led deal out of the documents (0073 fixed the
+ * stored rows). A realtor on a deal is always a full collaborator.
  */
 export function defaultPartyPermissions(role: string): PartyPermissions {
   switch (role) {
+    case 'realtor':
     case 'co_realtor':
     case 'attorney':
     case 'buyer':

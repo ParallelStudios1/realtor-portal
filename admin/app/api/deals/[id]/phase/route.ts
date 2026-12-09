@@ -364,6 +364,7 @@ export async function POST(
         await emailEveryoneOnPhaseChange({
           searchId: d.id,
           newPhase: phase,
+          actorUserId: me.user_id,
         });
       } catch {}
       // SMS milestone announcement.
@@ -381,6 +382,8 @@ export async function POST(
           )}</p><p><a href="${dealUrl}">Open the deal &rarr;</a></p>`,
           sms_text: celebration + ' - ' + dealUrl,
           excludeUserId: me.user_id,
+          // The phase email above already covers email; this is the text.
+          channels: { email: false },
         });
       } catch (e: any) {
         console.error('[/api/deals/[id]/phase] notify failed', e?.message || e);

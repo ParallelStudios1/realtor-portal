@@ -1,77 +1,54 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getMe } from '@/lib/supabaseSsr';
-import { emailEveryoneDealEvent } from '@/lib/dealEmail';
-import { sendEmail } from '@/lib/email';
-import { isFirmPlanActive } from '@/lib/planGate';
+import { resolveCaller } from '@/lib/bearerAuth';
+import { getDealAccess } from '@/lib/dealAccess';
+import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
+import { notifyDocumentsShared } from '@/lib/documentNotify';
 
 /**
- * Called by the upload client after a successful storage write + documents
- * insert. Server-side authorize, then fan out a "doc uploaded" email to
- * every party on the deal.
+ * POST /api/documents/notify
+ * Body: { searchId, names: string[], folder?, visibility?, documentIds? }
  *
- * Body: { searchId, names: string[], folder: string }
+ * Kept for clients that upload on their own and then ask us to email the
+ * deal (older app builds). New uploads go through /api/documents/record,
+ * which notifies by itself. Recipients for restricted files always come from
+ * the database; when ids aren't sent we find the just-uploaded rows by name.
  */
 export async function POST(req: NextRequest) {
-  const me = await getMe();
-  if (!me?.firm_id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
-  if (!(await isFirmPlanActive(me.firm_id))) {
-    return NextResponse.json(
-      { error: 'plan_inactive', code: 'plan_inactive' },
-      { status: 402 }
-    );
-  }
+  const me = await resolveCaller(req);
+  if (!me?.user_id) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+
   const body = await req.json().catch(() => null);
   if (!body?.searchId || !Array.isArray(body.names) || body.names.length === 0) {
     return NextResponse.json({ error: 'bad request' }, { status: 400 });
   }
-
-  const fileList =
-    body.names.length === 1
-      ? body.names[0]
-      : body.names.length + ' files';
-
-  const visibility: string = body.visibility || 'everyone';
-  const ctaUrl =
-    (process.env.SITE_URL || 'https://realtorportal.parallelstudios.co') +
-    '/deal/' +
-    body.searchId;
-  const headline =
-    'New ' + (body.folder ? body.folder.toLowerCase() + ' ' : '') +
-    'document' + (body.names.length > 1 ? 's' : '') + ' shared';
-
-  // 'firm' = private to the team: notify nobody outside the firm.
-  if (visibility === 'firm') {
-    return NextResponse.json({ ok: true, notified: 'none' });
+  const access = await getDealAccess(String(body.searchId), me);
+  if (!access?.hasAccess || !(access.isHostStaff || access.canSeeDocuments)) {
+    return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
 
-  // 'restricted' = only the explicitly-chosen recipients get an email.
-  if (visibility === 'restricted') {
-    const emails: string[] = Array.isArray(body.recipientEmails)
-      ? body.recipientEmails.filter(
-          (e: unknown): e is string => typeof e === 'string' && e.includes('@')
-        )
-      : [];
-    for (const to of emails) {
-      await sendEmail({
-        to,
-        subject: headline,
-        text:
-          'A document was shared with you on your deal: ' + fileList +
-          '.\n\nView it here: ' + ctaUrl,
-      });
-    }
-    return NextResponse.json({ ok: true, notified: emails.length });
+  const names: string[] = body.names.map((n: unknown) => String(n)).slice(0, 50);
+  let documentIds: string[] = Array.isArray(body.documentIds)
+    ? body.documentIds.map((x: unknown) => String(x))
+    : [];
+  if (documentIds.length === 0) {
+    const service = getSupabaseServiceRoleClient();
+    const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data } = await service
+      .from('documents')
+      .select('id')
+      .eq('search_id', body.searchId)
+      .in('name', names)
+      .gte('created_at', since);
+    documentIds = ((data as any[]) || []).map((d) => d.id);
   }
 
-  // 'everyone' (default): fan out to all parties on the deal.
-  await emailEveryoneDealEvent({
-    searchId: body.searchId,
-    subjectPrefix: 'New document' + (body.names.length > 1 ? 's' : '') + ' shared',
-    headline,
-    body: 'Your realtor just shared ' + fileList + ' on the deal.',
-    ctaUrl,
-    ctaLabel: 'View documents',
+  const r = await notifyDocumentsShared({
+    searchId: String(body.searchId),
+    documentIds,
+    names,
+    folder: body.folder || null,
+    visibility: body.visibility || 'everyone',
+    actorUserId: me.user_id,
   });
-
-  return NextResponse.json({ ok: true, notified: 'everyone' });
+  return NextResponse.json({ ok: true, notified: r.sent });
 }

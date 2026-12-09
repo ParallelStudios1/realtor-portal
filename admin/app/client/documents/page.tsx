@@ -22,7 +22,7 @@ export default async function ClientDocumentsPage() {
   const { data: documents } = searchIds.length
     ? await supabase
         .from('documents')
-        .select('id, name, storage_path, created_at')
+        .select('id, name, storage_path, created_at, mime_type, folder, visibility')
         .in('search_id', searchIds)
         .order('created_at', { ascending: false })
     : { data: [] as any[] };

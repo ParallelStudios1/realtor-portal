@@ -70,26 +70,18 @@ export default async function DealUploadPage({
     notFound();
   }
 
-  const backHref = isStaffSameFirm
-    ? `/dashboard/deals/${d.id}`
-    : me.role === 'attorney'
-    ? `/attorney/deals/${d.id}`
-    : `/deal/${d.id}`;
+  const backHref = isStaffSameFirm ? `/dashboard/deals/${d.id}` : `/deal/${d.id}`;
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
-      <Link
-        href={backHref}
-        className="text-xs font-semibold text-ink-500 hover:text-ink-700"
-      >
-        ← Back to deal
+      <Link href={backHref} className="text-sm font-medium text-ink-500 hover:text-ink-900">
+        ← Back to the deal
       </Link>
-      <h1 className="mt-1 text-2xl font-bold tracking-tight">
-        Upload a document{d.name ? ` - ${d.name}` : ''}
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink-900">
+        Add documents{d.name ? ` · ${d.name}` : ''}
       </h1>
-      <p className="mt-1 text-sm text-ink-600">
-        Files are stored in your firm's private bucket. Everyone on the deal
-        with document visibility can see them.
+      <p className="mt-1 text-sm text-ink-500">
+        Choose who can see each upload. People you share with get an email with a link.
       </p>
       <UploadDocumentClient
         firmId={d.firm_id}

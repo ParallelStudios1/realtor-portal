@@ -7,7 +7,7 @@ import {
 } from './actions';
 import { useToast } from '@/components/Toast';
 import { DocusignSendButton } from '@/components/DocusignSendButton';
-import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
+import { openDocument } from '@/lib/openDocument';
 
 const FOLDERS = [
   'Contracts',
@@ -38,18 +38,22 @@ export function DocumentRow({
   const [open, setOpen] = useState(false);
   const [docUrl, setDocUrl] = useState<string | null>(null);
 
+  // Signed URLs come from the server, which checks access (so this also works
+  // for an invited realtor working in another firm's deal).
   async function loadSignedUrl() {
     if (docUrl) return docUrl;
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase.storage
-      .from('client-docs')
-      .createSignedUrl(doc.storage_path, 60 * 30);
-    if (error || !data?.signedUrl) {
-      toast.show('Could not generate file URL.', { variant: 'error' });
+    const res = await fetch('/api/documents/sign-url', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ document_id: doc.id }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json?.url) {
+      toast.show(json?.error || 'Could not open the file.', { variant: 'error' });
       return null;
     }
-    setDocUrl(data.signedUrl);
-    return data.signedUrl;
+    setDocUrl(json.url);
+    return json.url as string;
   }
 
   return (
@@ -59,10 +63,11 @@ export function DocumentRow({
           <button
             type="button"
             className="flex items-start gap-2 text-left"
-            onClick={async () => {
-              const url = await loadSignedUrl();
-              if (url) window.open(url, '_blank', 'noopener,noreferrer');
-            }}
+            onClick={() =>
+              openDocument({ documentId: doc.id }).catch((e) =>
+                toast.show(e?.message || 'Could not open the file.', { variant: 'error' })
+              )
+            }
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden>
               <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" strokeLinejoin="round" />
