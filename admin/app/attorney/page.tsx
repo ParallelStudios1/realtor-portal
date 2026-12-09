@@ -3,6 +3,7 @@ import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { formatDateOnly, formatDateOnlyLong } from '@/lib/dates';
 import { phaseLabelFor } from '@/lib/dealKind';
+import { Avatar, Stat } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Attorney workspace' };
@@ -23,9 +24,9 @@ export default async function AttorneyDashboardPage() {
   const me = await getMe();
   if (!me?.user_id) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-ink-50 px-6 py-12">
-        <div className="w-full max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-soft-lg">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-ink-100">
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center px-6 py-12">
+        <div className="surface w-full max-w-md p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100">
             <svg
               aria-hidden
               viewBox="0 0 24 24"
@@ -205,10 +206,7 @@ export default async function AttorneyDashboardPage() {
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink-400">
-            Attorney workspace
-          </div>
-          <h1 className="mt-0.5 text-3xl font-bold tracking-tight text-ink-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">
             Your closings
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-ink-600">
@@ -218,14 +216,11 @@ export default async function AttorneyDashboardPage() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3 pt-1">
-          <Link
-            href="/dashboard/billing"
-            className="text-sm font-semibold text-ink-600 hover:text-ink-900"
-          >
+          <Link href="/dashboard/billing" className="btn-ghost">
             Billing
           </Link>
           <Link href="/attorney/new" className="btn-primary">
-            Start a deal →
+            Start a deal
           </Link>
         </div>
       </header>
@@ -238,14 +233,14 @@ export default async function AttorneyDashboardPage() {
       </div>
 
       {/* All deals */}
-      <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
-        <div className="border-b border-ink-100 px-5 py-3.5">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-            All deals ({deals.length})
+      <section className="surface overflow-hidden">
+        <div className="border-b border-ink-100 px-5 py-4">
+          <h2 className="text-[15px] font-semibold text-ink-900">
+            All deals <span className="font-normal text-ink-400">{deals.length}</span>
           </h2>
         </div>
         {deals.length === 0 ? (
-          <div className="bg-dotted px-5 py-14 text-center">
+          <div className="px-5 py-14 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100">
               <svg
                 aria-hidden
@@ -281,19 +276,12 @@ export default async function AttorneyDashboardPage() {
                 <li key={d.id}>
                   <Link
                     href={`/deal/${d.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 transition hover:bg-ink-50"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 transition-colors hover:bg-ink-50/70"
                   >
-                    <div
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
-                      style={{
-                        backgroundColor: d.firm?.brand_color || '#0F172A',
-                      }}
-                    >
-                      {(d.firm?.name || '?').slice(0, 1)}
-                    </div>
+                    <Avatar name={d.client?.full_name || d.client?.email || d.firm?.name} size={40} color={d.firm?.brand_color || null} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-ink-900">
+                        <span className="truncate text-sm font-medium text-ink-900">
                           {d.client?.full_name || d.client?.email || 'Client'}
                         </span>
                         <SideBadge side={side} />
@@ -311,18 +299,14 @@ export default async function AttorneyDashboardPage() {
                     </div>
 
                     {/* Phase chip */}
-                    <span className="shrink-0 rounded-full bg-ink-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink-700">
+                    <span className="shrink-0 rounded-full bg-ink-100 px-2.5 py-0.5 text-xs font-medium text-ink-700">
                       {phaseLabelFor(d.phase, (d as any).kind)}
                     </span>
 
                     {/* Needs-signature flag */}
                     {needsSig && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
-                        <span
-                          aria-hidden
-                          className="h-1.5 w-1.5 rounded-full bg-amber-500"
-                        />
-                        Signature
+                      <span className="inline-flex shrink-0 items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                        Needs signature
                       </span>
                     )}
 
@@ -343,21 +327,12 @@ export default async function AttorneyDashboardPage() {
 }
 
 function StatCard({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-2xl border border-ink-200 bg-white px-4 py-3.5 shadow-soft">
-      <div className="text-2xl font-bold tracking-tight text-ink-900">
-        {value}
-      </div>
-      <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
-        {label}
-      </div>
-    </div>
-  );
+  return <Stat label={label} value={value} />;
 }
 
 function SideBadge({ side }: { side: 'buyer' | 'seller' }) {
   return (
-    <span className="shrink-0 rounded-md border border-ink-200 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-ink-500">
+    <span className="shrink-0 rounded-md border border-ink-200 px-1.5 py-0.5 text-[11px] font-medium text-ink-500 capitalize">
       {side}
     </span>
   );
@@ -379,7 +354,7 @@ function NextDate({
   if (closingFuture) {
     return (
       <div className="shrink-0 text-right">
-        <div className="text-[9px] font-bold uppercase tracking-wider text-ink-400">
+        <div className="text-xs font-medium text-ink-500">
           Closing
         </div>
         <div className="text-xs font-semibold text-ink-900">
@@ -391,7 +366,7 @@ function NextDate({
   if (nextDate) {
     return (
       <div className="shrink-0 text-right">
-        <div className="max-w-[7rem] truncate text-[9px] font-bold uppercase tracking-wider text-ink-400">
+        <div className="max-w-[7rem] truncate text-xs font-medium text-ink-500">
           {nextDate.label}
         </div>
         <div className="text-xs font-semibold text-ink-900">
@@ -403,7 +378,7 @@ function NextDate({
   if (closingDate) {
     return (
       <div className="shrink-0 text-right">
-        <div className="text-[9px] font-bold uppercase tracking-wider text-ink-400">
+        <div className="text-xs font-medium text-ink-500">
           Closed
         </div>
         <div className="text-xs font-semibold text-ink-500">

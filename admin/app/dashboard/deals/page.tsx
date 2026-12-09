@@ -3,8 +3,10 @@ import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { DealsBoard } from './DealsBoard';
+import { PageHeader } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Deals' };
 
 /**
  * Top-level Deals workspace. Replaces the old per-client drill-down as the
@@ -132,65 +134,39 @@ export default async function DealsListPage({
   const active = total - (byPhase.closed || 0);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-            Pipeline
-          </div>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">Deals</h1>
-          <p className="mt-1 text-sm text-ink-600">
-            <span className="font-semibold text-ink-900">{active}</span> active ·{' '}
-            <span className="font-semibold text-ink-900">{total}</span> total
-          </p>
-        </div>
-        <Link href="/dashboard/deals/new" className="btn-primary">
-          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <path d="M10 4v12M4 10h12" strokeLinecap="round" />
-          </svg>
-          New deal
-        </Link>
-      </header>
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <PageHeader
+        title="Deals"
+        description={`${active} active · ${total} total`}
+        actions={
+          <Link href="/dashboard/deals/new" className="btn-primary">
+            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+              <path d="M10 4v12M4 10h12" strokeLinecap="round" />
+            </svg>
+            New deal
+          </Link>
+        }
+      />
 
       {total === 0 && (
-        <section className="surface mb-6 overflow-hidden p-6">
-          <div className="flex flex-wrap items-start gap-4">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-soft-sm"
-              style={{ backgroundColor: me.firm_brand_color || '#0F172A' }}
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 2L2 7l10 5 10-5-10-5z" strokeLinejoin="round" />
-                <path d="M2 17l10 5 10-5M2 12l10 5 10-5" strokeLinejoin="round" />
-              </svg>
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-base font-bold text-ink-900">
-                Welcome to your firm's portal
-              </h2>
-              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-600">
-                Every deal you run gets its own workspace with phase tracking,
-                shared documents, financials, messages, and a branded client app.
-                You can start a deal now and add the client (or anyone else)
-                inside it, or invite a client first if you prefer.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <Link href="/dashboard/deals/new" className="btn-primary text-xs">
-                  Start a deal →
-                </Link>
-                {(me as any).firm_type !== 'law_firm' && (
-                  <Link href="/dashboard/clients/new" className="btn-secondary text-xs">
-                    Invite a client
-                  </Link>
-                )}
-                <Link href="/dashboard/branding" className="btn-secondary text-xs">
-                  Set up branding
-                </Link>
-                <Link href="/dashboard/settings#mobile" className="btn-secondary text-xs">
-                  Get the mobile app
-                </Link>
-              </div>
-            </div>
+        <section className="surface mb-6 p-6">
+          <h2 className="text-base font-semibold text-ink-900">Welcome to {me.firm_name || 'your portal'}</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-500">
+            Every deal gets its own workspace: phase tracking, shared documents, numbers, messages,
+            and a branded view for your clients. Start a deal and add the people working on it.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/dashboard/deals/new" className="btn-primary">
+              Start a deal
+            </Link>
+            {(me as any).firm_type !== 'law_firm' && (
+              <Link href="/dashboard/clients/new" className="btn-secondary">
+                Invite a client
+              </Link>
+            )}
+            <Link href="/dashboard/branding" className="btn-secondary">
+              Set up branding
+            </Link>
           </div>
         </section>
       )}

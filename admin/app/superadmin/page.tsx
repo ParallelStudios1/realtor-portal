@@ -46,7 +46,7 @@ export default async function SuperAdminPage() {
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
+            <thead className="border-b border-slate-200 bg-slate-50 text-left text-[13px] text-slate-500">
               <tr>
                 <th className="px-4 py-3">Firm</th>
                 <th className="px-4 py-3">Subdomain</th>

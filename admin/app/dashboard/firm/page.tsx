@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { FirmControl } from './FirmControl';
@@ -60,16 +59,10 @@ export default async function FirmControlPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link
-            href="/dashboard"
-            className="text-xs font-semibold text-ink-500 transition hover:text-ink-900"
-          >
-            ← Dashboard
-          </Link>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">
             Firm control
           </h1>
           <p className="mt-1 text-sm text-ink-600">

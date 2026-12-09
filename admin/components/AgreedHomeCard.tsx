@@ -51,7 +51,7 @@ export function AgreedHomeCard({
           <path d="M9 21v-6h6v6" />
         </svg>
         <span
-          className="text-[11px] font-bold uppercase tracking-[0.14em]"
+          className="text-[13px] font-medium"
           style={{ color: brand }}
         >
           Agreed home

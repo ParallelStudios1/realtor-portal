@@ -131,7 +131,7 @@ export default async function InboxPage() {
           <strong>{clientName}</strong> {' requested a tour of '}
           <span className="text-ink-700">{houseAddr}</span>
           {t.status !== 'pending' && (
-            <span className="ml-2 rounded-full bg-ink-100 px-2 py-0.5 text-[10px] uppercase tracking-wide text-ink-700">
+            <span className="ml-2 rounded-full bg-ink-100 px-2 py-0.5 text-xs text-ink-700 capitalize">
               {t.status}
             </span>
           )}
@@ -165,17 +165,14 @@ export default async function InboxPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-          Activity
-        </div>
-        <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">Inbox</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Inbox</h1>
         <p className="mt-1 text-sm text-ink-600">
           Everything new across your firm in the last 14 days.
         </p>
       </header>
 
       {items.length === 0 ? (
-        <div className="bg-dotted rounded-2xl border border-dashed border-ink-300 bg-white p-14 text-center shadow-soft-sm">
+        <div className="surface px-6 py-14 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ink-900 text-white shadow-soft-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-7 w-7" aria-hidden>
               <path d="M4 13l2-7h12l2 7v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5z" strokeLinejoin="round" />

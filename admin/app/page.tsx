@@ -339,7 +339,7 @@ export default function HomePage() {
                     {f.icon}
                   </svg>
                 </div>
-                <h3 className="mt-4 text-base font-semibold">{f.title}</h3>
+                <h3 className="mt-4 text-base font-semibold text-ink-900">{f.title}</h3>
                 <p className="mt-2 text-sm text-ink-600">{f.body}</p>
               </div>
             ))}
@@ -390,7 +390,7 @@ export default function HomePage() {
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-900 text-sm font-semibold text-white">
                   {s.n}
                 </div>
-                <h3 className="mt-4 text-base font-semibold">{s.t}</h3>
+                <h3 className="mt-4 text-base font-semibold text-ink-900">{s.t}</h3>
                 <p className="mt-2 text-sm text-ink-600">{s.b}</p>
               </li>
             ))}

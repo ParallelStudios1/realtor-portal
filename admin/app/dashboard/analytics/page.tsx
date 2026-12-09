@@ -262,16 +262,10 @@ export default async function AnalyticsPage() {
     .slice(0, 20);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link
-            href="/dashboard"
-            className="text-xs font-semibold text-ink-500 transition hover:text-ink-900"
-          >
-            ← Dashboard
-          </Link>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">
             Analytics
           </h1>
           <p className="mt-1 text-sm text-ink-600">
@@ -281,7 +275,7 @@ export default async function AnalyticsPage() {
           </p>
         </div>
         {!isAdmin && (
-          <span className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-600">
+          <span className="rounded-full border border-ink-200 bg-white px-3 py-1 text-[11px] font-medium text-ink-600">
             Limited view
           </span>
         )}
@@ -318,7 +312,7 @@ export default async function AnalyticsPage() {
       {/* Pipeline by phase */}
       <section className="mt-8 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
         <div className="flex items-baseline justify-between border-b border-ink-100 px-5 py-3">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+          <h2 className="text-[15px] font-semibold text-ink-900">
             Pipeline by phase
           </h2>
           <span className="text-xs text-ink-500">
@@ -364,7 +358,7 @@ export default async function AnalyticsPage() {
         {isAdmin ? (
           <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
             <div className="flex items-baseline justify-between border-b border-ink-100 px-5 py-3">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+              <h2 className="text-[15px] font-semibold text-ink-900">
                 Top realtors this quarter
               </h2>
               <span className="text-xs text-ink-500">
@@ -372,7 +366,7 @@ export default async function AnalyticsPage() {
               </span>
             </div>
             {topRealtors.length === 0 ? (
-              <div className="bg-dotted px-5 py-10 text-center text-sm text-ink-500">
+              <div className="px-5 py-10 text-center text-sm text-ink-500">
                 No closed deals this quarter yet.
               </div>
             ) : (
@@ -414,7 +408,7 @@ export default async function AnalyticsPage() {
         ) : (
           <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
             <div className="border-b border-ink-100 px-5 py-3">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+              <h2 className="text-[15px] font-semibold text-ink-900">
                 Your closings this quarter
               </h2>
             </div>
@@ -440,7 +434,7 @@ export default async function AnalyticsPage() {
         {/* Stuck deals */}
         <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
           <div className="flex items-baseline justify-between border-b border-ink-100 px-5 py-3">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+            <h2 className="text-[15px] font-semibold text-ink-900">
               Stuck &gt; 30 days
             </h2>
             <span className="text-xs text-ink-500">
@@ -448,7 +442,7 @@ export default async function AnalyticsPage() {
             </span>
           </div>
           {stuckDeals.length === 0 ? (
-            <div className="bg-dotted px-5 py-10 text-center text-sm text-ink-500">
+            <div className="px-5 py-10 text-center text-sm text-ink-500">
               Nothing has stalled - nice work.
             </div>
           ) : (
@@ -489,13 +483,13 @@ export default async function AnalyticsPage() {
       {/* Activity stream */}
       <section className="mt-8 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
         <div className="flex items-baseline justify-between border-b border-ink-100 px-5 py-3">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+          <h2 className="text-[15px] font-semibold text-ink-900">
             Recent activity
           </h2>
           <span className="text-xs text-ink-500">last {activities.length}</span>
         </div>
         {activities.length === 0 ? (
-          <div className="bg-dotted px-5 py-10 text-center text-sm text-ink-500">
+          <div className="px-5 py-10 text-center text-sm text-ink-500">
             No activity recorded yet.
           </div>
         ) : (
@@ -597,7 +591,7 @@ function Kpi({
   return (
     <div className="relative overflow-hidden rounded-2xl border border-ink-200 bg-white p-5 shadow-soft">
       <div className={'absolute inset-x-0 top-0 h-1 ' + bar} />
-      <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+      <div className="text-[13px] font-medium text-ink-500">
         {label}
       </div>
       <div className="mt-1 text-3xl font-bold tracking-tight text-ink-900 tabular-nums">

@@ -1,12 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 export type CalEvent = {
   dateStr: string; // YYYY-MM-DD
   label: string;
   kind: 'date' | 'tour';
   time?: string | null;
+  /** A real timestamp (tours): its day and time are re-derived in the
+   *  viewer's timezone after mount, since the server renders in UTC. */
+  at?: string | null;
 };
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -28,22 +31,38 @@ function ymd(d: Date) {
 export function CalendarView({
   events,
   accent = '#0F172A',
+  bare = false,
 }: {
   events: CalEvent[];
   accent?: string;
+  /** Render without its own card (when it sits inside one). */
+  bare?: boolean;
 }) {
   const today = new Date();
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selected, setSelected] = useState<string | null>(ymd(today));
 
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const byDay = useMemo(() => {
     const m: Record<string, CalEvent[]> = {};
-    for (const e of events || []) {
+    const local = (events || []).map((e) => {
+      if (!mounted || !e?.at) return e;
+      const d = new Date(e.at);
+      if (Number.isNaN(d.getTime())) return e;
+      return {
+        ...e,
+        dateStr: ymd(d),
+        time: d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+      };
+    });
+    for (const e of local) {
       if (!e?.dateStr) continue;
       (m[e.dateStr] = m[e.dateStr] || []).push(e);
     }
     return m;
-  }, [events]);
+  }, [events, mounted]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -58,7 +77,7 @@ export function CalendarView({
   const selectedEvents = selected ? byDay[selected] || [] : [];
 
   return (
-    <div className="rounded-2xl border border-ink-200 bg-white p-4 shadow-soft-sm">
+    <div className={bare ? '' : 'rounded-2xl border border-ink-200/80 bg-white p-4'}>
       <div className="mb-2 flex items-center justify-between">
         <button
           type="button"
@@ -68,7 +87,7 @@ export function CalendarView({
         >
           ‹
         </button>
-        <div className="text-sm font-bold text-ink-900">
+        <div className="text-sm font-semibold text-ink-900">
           {MONTHS[month]} {year}
         </div>
         <button
@@ -81,7 +100,7 @@ export function CalendarView({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-ink-400">
+      <div className="grid grid-cols-7 text-center text-[11px] font-medium text-ink-400">
         {WEEKDAYS.map((w) => (
           <div key={w} className="py-1">{w}</div>
         ))}
@@ -105,10 +124,10 @@ export function CalendarView({
                 className="flex h-8 w-8 items-center justify-center rounded-full text-sm transition"
                 style={
                   isSel
-                    ? { backgroundColor: accent, color: '#fff', fontWeight: 700 }
+                    ? { backgroundColor: accent, color: '#fff', fontWeight: 600 }
                     : isToday
-                      ? { border: `2px solid ${accent}`, fontWeight: 700 }
-                      : { fontWeight: has ? 700 : 400 }
+                      ? { boxShadow: `inset 0 0 0 1.5px ${accent}`, fontWeight: 600 }
+                      : { fontWeight: has ? 600 : 400, color: has ? '#0F172A' : '#475569' }
                 }
               >
                 {d}
@@ -134,11 +153,8 @@ export function CalendarView({
                 style={{ backgroundColor: e.kind === 'tour' ? accent : '#d97706' }}
               />
               <span>
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
-                  {e.kind === 'tour' ? 'Tour' : 'Date'}
-                </span>{' '}
                 {e.label}
-                {e.time ? `  ·  ${e.time}` : ''}
+                {e.time ? <span className="text-ink-500">{`  ·  ${e.time}`}</span> : null}
               </span>
             </div>
           ))

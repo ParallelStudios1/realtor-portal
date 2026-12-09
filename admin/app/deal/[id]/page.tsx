@@ -571,7 +571,7 @@ export default async function DealPage({
                       return (
                         <li key={dd.id} className="flex gap-4 px-1 py-3">
                           <div className="flex w-12 shrink-0 flex-col items-center rounded-xl border border-ink-200 py-1.5">
-                            <span className="text-[10px] font-medium uppercase text-ink-500">
+                            <span className="text-xs font-medium text-ink-500">
                               {dt.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}
                             </span>
                             <span className="text-lg font-semibold leading-none text-ink-900">

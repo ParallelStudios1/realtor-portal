@@ -213,7 +213,7 @@ export function GetTheAppBanner() {
               <div className="mt-0.5 text-[13px] leading-snug text-ink-600">
                 Your deals, deadlines and documents, wherever you are.
               </div>
-              <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+              <div className="mt-1 text-[13px] font-medium text-ink-500">
                 Free · {platform === 'ios' ? 'iPhone & iPad' : 'Android'}
               </div>
             </div>

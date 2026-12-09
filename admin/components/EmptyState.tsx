@@ -80,15 +80,15 @@ export function EmptyState({
     : null;
 
   return (
-    <div className="bg-dotted rounded-2xl border border-dashed border-ink-300 bg-white px-6 py-14 text-center shadow-soft-sm">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ink-900 text-white shadow-soft-sm">
+    <div className="surface px-6 py-14 text-center">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100 text-ink-600">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
           strokeWidth={1.5}
           stroke="currentColor"
-          className="h-7 w-7"
+          className="h-6 w-6"
           aria-hidden="true"
         >
           {ICONS[icon]}
@@ -96,7 +96,7 @@ export function EmptyState({
       </div>
       <h3 className="mt-4 text-base font-semibold text-ink-900">{title}</h3>
       {body && (
-        <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-ink-600">
+        <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-ink-500">
           {body}
         </p>
       )}

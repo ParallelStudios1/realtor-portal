@@ -40,19 +40,20 @@ export function SubphaseEditor({
 
   if (!editing) {
     return (
-      <div className="flex items-center gap-2">
-        <span className="eyebrow">Status</span>
+      <div className="flex min-w-0 items-center gap-2 text-sm">
+        <span className="text-ink-500">Status:</span>
         {saved ? (
-          <span className="text-sm font-semibold text-ink-800">{saved}</span>
+          <span className="truncate font-medium text-ink-900">{saved}</span>
         ) : (
-          <span className="text-sm text-ink-400">No status set</span>
+          <span className="text-ink-400">none yet</span>
         )}
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="text-xs font-semibold text-blue-600 hover:underline"
+          className="shrink-0 text-sm font-medium text-ink-600 underline decoration-ink-300 underline-offset-4 hover:text-ink-900"
+          title="A short note everyone on the deal sees under the phase"
         >
-          {saved ? 'Edit' : '+ Add'}
+          {saved ? 'Edit' : 'Add a note'}
         </button>
       </div>
     );

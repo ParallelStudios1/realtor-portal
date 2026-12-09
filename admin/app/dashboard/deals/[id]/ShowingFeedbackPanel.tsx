@@ -109,21 +109,21 @@ export function ShowingFeedbackPanel({
   }
 
   return (
-    <div className="mt-1.5 border-t border-ink-100 pt-1.5">
+    <div className="mt-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {requested ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-800">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/15">
             <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
               <path d="M3 8.5l3.5 3.5L13 5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            Requested
+            Feedback requested
           </span>
         ) : (
           <button
             type="button"
             disabled={pending}
             onClick={requestFeedback}
-            className="inline-flex items-center gap-1 rounded-md border border-ink-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-ink-700 transition hover:bg-ink-50 disabled:opacity-50"
+            className="btn-ghost gap-1 px-2 py-1 text-xs"
           >
             {pending && <Spinner />}
             {pending ? 'Working…' : 'Request feedback'}
@@ -132,14 +132,14 @@ export function ShowingFeedbackPanel({
         <button
           type="button"
           onClick={toggle}
-          className="rounded-md border border-ink-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-ink-700 transition hover:bg-ink-50"
+          className="btn-ghost px-2 py-1 text-xs"
         >
           {open ? 'Hide feedback' : 'View feedback'}
         </button>
       </div>
 
       {open && (
-        <div className="mt-2 rounded-lg border border-ink-200 bg-ink-50 p-2.5 text-[11px]">
+        <div className="mt-2 rounded-xl border border-ink-200 bg-ink-50/60 p-3 text-xs">
           {loading ? (
             <div className="flex items-center gap-2 text-ink-500">
               <Spinner /> Loading feedback…
@@ -161,7 +161,7 @@ export function ShowingFeedbackPanel({
                 return (
                   <li
                     key={f.id}
-                    className="rounded-md border border-ink-200 bg-white px-2.5 py-2"
+                    className="rounded-lg border border-ink-200 bg-white px-3 py-2"
                   >
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold text-amber-600">

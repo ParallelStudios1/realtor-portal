@@ -47,9 +47,9 @@ export default async function ParticipantHome() {
   const me = await getMe();
   if (!me?.user_id) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-ink-50 px-6 py-12">
-        <div className="w-full max-w-md rounded-2xl border border-ink-200 bg-white p-8 text-center shadow-soft-lg">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-ink-100">
+      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center px-6 py-12">
+        <div className="surface w-full max-w-md p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100">
             <svg
               aria-hidden
               viewBox="0 0 24 24"
@@ -129,23 +129,20 @@ export default async function ParticipantHome() {
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-7 flex items-end justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">
-            Your access
-          </p>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight">Your deals</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Your deals</h1>
           <p className="mt-1 text-sm text-ink-600">
             Every real-estate deal you&apos;ve been added to. Tap any to see what
             the realtor shared with you.
           </p>
         </div>
-        <span className="hidden rounded-full border border-ink-200 bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 shadow-soft-xs sm:inline">
+        <span className="hidden rounded-full bg-ink-100 px-2.5 py-1 text-xs font-medium text-ink-700 sm:inline">
           {items.length} {items.length === 1 ? 'deal' : 'deals'}
         </span>
       </header>
 
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-ink-300 bg-white p-12 text-center shadow-soft-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-ink-100">
+        <div className="surface px-6 py-14 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100">
             <svg
               aria-hidden
               viewBox="0 0 24 24"
@@ -160,8 +157,8 @@ export default async function ParticipantHome() {
               <path d="m3 7 9 6 9-6" />
             </svg>
           </div>
-          <h2 className="mt-4 text-lg font-semibold">No deals yet</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-600">
+          <h2 className="mt-4 text-base font-semibold text-ink-900">No deals yet</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-500">
             When a realtor adds you to a deal using your email{' '}
             <span className="font-mono text-ink-800">({me.email})</span>{' '}
             it&apos;ll appear here automatically. You&apos;ll also get an email
@@ -172,12 +169,13 @@ export default async function ParticipantHome() {
         <div className="space-y-8">
           {Array.from(grouped.entries()).map(([role, list]) => (
             <section key={role}>
-              <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink-500">
+              <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-ink-900">
                 <span
                   className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: ROLE_COLOR[role] || '#64748B' }}
                 />
-                {ROLE_LABEL[role] || role} ({list.length})
+                {ROLE_LABEL[role] || role}
+                <span className="font-normal text-ink-400">{list.length}</span>
               </h2>
               <div className="grid gap-3 md:grid-cols-2">
                 {list.map((p: any) => {
@@ -216,7 +214,7 @@ export default async function ParticipantHome() {
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs font-semibold uppercase tracking-wide text-ink-500">
+                          <div className="truncate text-[13px] font-medium text-ink-500">
                             {s.firm?.name}
                           </div>
                           <div className="truncate text-base font-semibold text-ink-900">
@@ -224,7 +222,7 @@ export default async function ParticipantHome() {
                           </div>
                           <div className="mt-1 flex flex-wrap items-baseline gap-2 text-xs text-ink-500">
                             <span
-                              className="rounded-full px-2 py-0.5 font-semibold uppercase"
+                              className="rounded-full px-2 py-0.5 font-medium"
                               style={{
                                 backgroundColor: brand + '15',
                                 color: brand,
@@ -264,7 +262,7 @@ export default async function ParticipantHome() {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-ink-400">
+                            <div className="text-xs font-medium text-ink-500">
                               {houseLabel}
                             </div>
                             <div className="truncate text-sm font-semibold text-ink-900">

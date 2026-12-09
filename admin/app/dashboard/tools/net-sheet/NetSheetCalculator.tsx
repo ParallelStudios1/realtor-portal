@@ -358,7 +358,7 @@ export function NetSheetCalculator({ prefill }: { prefill: Prefill | null }) {
         {/* Inputs */}
         <div className="lg:col-span-2">
           <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-soft">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+            <h2 className="text-[15px] font-semibold text-ink-900">
               Net sheet inputs
             </h2>
             <div className="mt-4 space-y-4">
@@ -417,7 +417,7 @@ export function NetSheetCalculator({ prefill }: { prefill: Prefill | null }) {
         <div className="lg:col-span-3">
           <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
             <div className="flex items-baseline justify-between border-b border-ink-100 px-5 py-3">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+              <h2 className="text-[15px] font-semibold text-ink-900">
                 Estimated seller net sheet
               </h2>
               <span className="text-xs text-ink-400">Live estimate</span>
@@ -433,7 +433,7 @@ export function NetSheetCalculator({ prefill }: { prefill: Prefill | null }) {
 
             {/* Deductions */}
             <div className="border-t border-ink-100 bg-ink-50 px-5 py-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-400">
+              <span className="text-xs font-medium text-ink-500">
                 Less - costs &amp; credits
               </span>
             </div>
@@ -481,7 +481,7 @@ export function NetSheetCalculator({ prefill }: { prefill: Prefill | null }) {
               }
             >
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-white/60">
+                <div className="text-xs font-medium text-white/60">
                   Estimated net proceeds to seller
                 </div>
                 <div className="mt-0.5 text-[11px] text-white/50">
@@ -533,7 +533,7 @@ export function NetSheetCalculator({ prefill }: { prefill: Prefill | null }) {
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-ink-200">
-                <th className="w-44 px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-ink-500">
+                <th className="w-44 px-4 py-3 text-left text-[13px] font-medium text-ink-500">
                   Field
                 </th>
                 {offers.map((o) => {
@@ -576,7 +576,7 @@ export function NetSheetCalculator({ prefill }: { prefill: Prefill | null }) {
                         )}
                       </div>
                       {isBest && (
-                        <span className="mt-1 inline-block rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                        <span className="mt-1 inline-block rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white">
                           Strongest net
                         </span>
                       )}

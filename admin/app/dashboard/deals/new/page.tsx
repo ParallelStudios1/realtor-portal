@@ -28,14 +28,14 @@ export default async function NewDealPage({
   const prefillName = searchParams.name || '';
   const prefillKind = searchParams.kind === 'seller' ? 'seller' : 'buyer';
   return (
-    <main className="mx-auto max-w-2xl px-6 py-8">
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
         href="/dashboard/deals"
         className="text-sm text-ink-500 hover:text-ink-900"
       >
         ← Back to deals
       </Link>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Start a new deal</h1>
+      <h1 className="mt-3 text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Start a new deal</h1>
       <p className="mt-1 text-sm text-ink-600">
         Name it. You&apos;ll add the client, co-realtors, attorney, and anyone
         else inside the deal workspace after this.

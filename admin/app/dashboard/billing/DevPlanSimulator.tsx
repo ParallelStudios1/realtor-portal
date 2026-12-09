@@ -37,11 +37,11 @@ export function DevPlanSimulator({
   return (
     <div className="mt-8 rounded-2xl border border-dashed border-ink-400 bg-ink-50 p-5">
       <div className="flex items-baseline justify-between gap-2">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-ink-600">
+        <div className="text-[13px] font-medium text-ink-600">
           Plan simulator · only you can see this
         </div>
         {simulated && (
-          <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+          <span className="rounded-full bg-ink-900 px-2 py-0.5 text-xs font-medium text-white">
             Simulated
           </span>
         )}

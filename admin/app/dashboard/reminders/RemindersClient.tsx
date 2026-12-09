@@ -124,7 +124,7 @@ export function RemindersClient({
       {/* Create form */}
       <section className="space-y-4 rounded-xl border border-ink-200 bg-white p-5">
         <div>
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">
+          <span className="mb-1 block text-[13px] font-medium text-ink-500">
             Send to
           </span>
           <div className="grid gap-1.5 sm:grid-cols-2">
@@ -169,7 +169,7 @@ export function RemindersClient({
         </div>
 
         <label className="block text-sm">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">
+          <span className="mb-1 block text-[13px] font-medium text-ink-500">
             Title (optional)
           </span>
           <input
@@ -181,7 +181,7 @@ export function RemindersClient({
         </label>
 
         <label className="block text-sm">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">
+          <span className="mb-1 block text-[13px] font-medium text-ink-500">
             Message
           </span>
           <textarea
@@ -197,7 +197,7 @@ export function RemindersClient({
         </label>
 
         <div>
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">
+          <span className="mb-1 block text-[13px] font-medium text-ink-500">
             How to send
           </span>
           <div className="flex flex-wrap gap-2">
@@ -221,7 +221,7 @@ export function RemindersClient({
         </div>
 
         <div>
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-500">
+          <span className="mb-1 block text-[13px] font-medium text-ink-500">
             When
           </span>
           <div className="flex flex-wrap items-center gap-2">
@@ -294,7 +294,7 @@ export function RemindersClient({
 
       {/* Existing schedules */}
       <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-500">
+        <h2 className="mb-3 text-[15px] font-semibold text-ink-900">
           Scheduled ({schedules.length})
         </h2>
         {schedules.length === 0 ? (

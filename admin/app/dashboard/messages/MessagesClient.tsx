@@ -365,7 +365,7 @@ export function MessagesClient({
                   </div>
                 )}
               </div>
-              <span className="shrink-0 rounded-full bg-ink-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-600">
+              <span className="shrink-0 rounded-full bg-ink-100 px-2.5 py-1 text-xs font-medium text-ink-600">
                 Private · 1:1
               </span>
             </header>

@@ -135,7 +135,7 @@ export default async function ClientProfilePage({
       {/* Deals list */}
       <section className="mt-6 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
         <div className="flex items-center justify-between border-b border-ink-100 px-5 py-3.5">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+          <h2 className="text-[15px] font-semibold text-ink-900">
             Deals ({dealList.length})
           </h2>
           <span className="text-[11px] text-ink-400">
@@ -143,7 +143,7 @@ export default async function ClientProfilePage({
           </span>
         </div>
         {dealList.length === 0 ? (
-          <div className="bg-dotted px-5 py-10 text-center text-sm text-ink-500">
+          <div className="px-5 py-10 text-center text-sm text-ink-500">
             No deals yet for this client.{' '}
             <span className="text-ink-700">Hit + New deal above when one starts.</span>
           </div>

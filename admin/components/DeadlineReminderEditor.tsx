@@ -67,9 +67,15 @@ export function DeadlineReminderEditor({
   date,
   teammates,
   me,
+  hideDone = false,
+  trailing,
 }: {
   date: DeadlineDate;
   teammates: Teammate[];
+  /** Hide "Mark done" when the row already has its own done toggle. */
+  hideDone?: boolean;
+  /** Extra controls rendered at the end of the action row. */
+  trailing?: React.ReactNode;
   // The current user. `teammates` EXCLUDES self (the page filters out me.user_id),
   // so without this a solo realtor would have nobody to assign as owner. We
   // render self at the top of the owner list and merge in teammates.
@@ -112,17 +118,18 @@ export function DeadlineReminderEditor({
       router.refresh();
     });
 
+  const link = 'text-xs text-ink-500 transition hover:text-ink-900 disabled:opacity-50';
   return (
-    <div className="mt-2 border-t border-ink-100 pt-2">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="mt-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <StatusPill completed={completed} acked={acked} overdue={overdue} dueSoon={dueSoon} dUntil={dUntil} />
 
-        {!completed && (
+        {!completed && !hideDone && (
           <button
             type="button"
             disabled={pending}
             onClick={() => run(() => completeImportantDateAction({ dateId: date.id }), 'Marked done.')}
-            className="btn-xs"
+            className={link}
           >
             {pending ? 'Working…' : 'Mark done'}
           </button>
@@ -132,42 +139,37 @@ export function DeadlineReminderEditor({
             type="button"
             disabled={pending}
             onClick={() => run(() => acknowledgeImportantDateAction({ dateId: date.id }), 'Acknowledged.')}
-            className="btn-xs"
+            className={link}
+            title="Stops escalation without marking it done"
           >
             Acknowledge
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="btn-xs"
-          aria-expanded={open}
-        >
+        <button type="button" onClick={() => setOpen((v) => !v)} className={link} aria-expanded={open}>
           Reminders{reminders.length > 0 ? ` (${reminders.length})` : ''}
         </button>
-      </div>
-
-      {/* Owner selector */}
-      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-ink-500">
-        <span className="font-semibold uppercase tracking-wide">Owner</span>
-        <select
-          value={date.owner_user_id || ''}
-          disabled={pending}
-          onChange={(e) =>
-            run(
-              () => setDateOwnerAction({ dateId: date.id, ownerUserId: e.target.value || null }),
-              'Owner updated.'
-            )
-          }
-          className="rounded-md border border-ink-200 bg-white px-1.5 py-0.5 text-[10px] text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200 disabled:opacity-50"
-        >
-          <option value="">Unassigned</option>
-          {ownerOptions.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <label className="inline-flex items-center gap-1 text-xs text-ink-500">
+          <span>Owner</span>
+          <select
+            value={date.owner_user_id || ''}
+            disabled={pending}
+            onChange={(e) =>
+              run(
+                () => setDateOwnerAction({ dateId: date.id, ownerUserId: e.target.value || null }),
+                'Owner updated.'
+              )
+            }
+            className="max-w-[9rem] truncate rounded-md border-0 bg-transparent py-0 pl-0 pr-5 text-xs font-medium text-ink-800 focus:outline-none focus:ring-0 disabled:opacity-50"
+          >
+            <option value="">Unassigned</option>
+            {ownerOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {trailing}
       </div>
 
       {open && (
@@ -201,16 +203,16 @@ function StatusPill({
   let cls = 'bg-ink-100 text-ink-600';
   let text = dUntil >= 0 ? `in ${dUntil}d` : `${Math.abs(dUntil)}d ago`;
   if (completed) {
-    cls = 'bg-emerald-100 text-emerald-800';
+    cls = 'bg-emerald-50 text-emerald-700';
     text = 'Done';
   } else if (overdue) {
-    cls = 'bg-rose-100 text-rose-800';
+    cls = 'bg-rose-50 text-rose-700';
     text = `Overdue ${Math.abs(dUntil)}d`;
   } else if (acked) {
-    cls = 'bg-amber-100 text-amber-800';
+    cls = 'bg-amber-50 text-amber-800';
     text = 'Acknowledged';
   } else if (dueSoon) {
-    cls = 'bg-amber-100 text-amber-800';
+    cls = 'bg-amber-50 text-amber-800';
     text = dUntil === 0 ? 'Due today' : `Due in ${dUntil}d`;
   }
   return <span className={'chip-xs ' + cls}>{text}</span>;
@@ -250,7 +252,7 @@ function RemindersPanel({
     setChannels((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
 
   return (
-    <div className="mt-2 rounded-lg border border-ink-200 bg-ink-50 p-3 text-[11px]">
+    <div className="mt-2 rounded-xl border border-ink-200 bg-ink-50/60 p-3 text-xs">
       {(reminders || []).length > 0 && (
         <ul className="mb-2.5 space-y-1.5">
           {(reminders || []).map((r) => (
@@ -266,7 +268,7 @@ function RemindersPanel({
                 type="button"
                 disabled={pending}
                 onClick={() => onRemove(r.id)}
-                className="shrink-0 font-semibold text-ink-400 transition hover:text-rose-600 disabled:opacity-50"
+                className="shrink-0 font-medium text-ink-400 transition hover:text-rose-600 disabled:opacity-50"
                 aria-label="Remove reminder"
               >
                 Remove
@@ -278,14 +280,14 @@ function RemindersPanel({
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1.5">
-          <span className="font-semibold uppercase tracking-wide text-ink-500">Days before</span>
+          <span className="font-medium text-ink-500">Days before</span>
           <input
             type="number"
             min={0}
             max={60}
             value={offset}
             onChange={(e) => setOffset(Number(e.target.value))}
-            className="w-14 rounded-md border border-ink-200 bg-white px-1.5 py-0.5 text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200"
+            className="w-14 rounded-md border border-ink-200 bg-white px-1.5 py-1 text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200"
           />
         </label>
         <div className="flex items-center gap-1">
@@ -296,7 +298,7 @@ function RemindersPanel({
               onClick={() => toggleChannel(c.value)}
               aria-pressed={channels.includes(c.value)}
               className={
-                'rounded-md border px-2 py-0.5 font-semibold transition active:scale-[0.98] ' +
+                'rounded-md border px-2 py-1 font-medium transition ' +
                 (channels.includes(c.value)
                   ? 'border-ink-900 bg-ink-900 text-white'
                   : 'border-ink-200 bg-white text-ink-600 hover:bg-ink-50')
@@ -309,7 +311,7 @@ function RemindersPanel({
         <select
           value={audience}
           onChange={(e) => setAudience(e.target.value as Audience)}
-          className="rounded-md border border-ink-200 bg-white px-1.5 py-0.5 text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200"
+          className="rounded-md border border-ink-200 bg-white px-1.5 py-1 text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200"
         >
           {AUDIENCES.map((a) => (
             <option key={a.value} value={a.value}>
@@ -318,12 +320,12 @@ function RemindersPanel({
           ))}
         </select>
         <label className="flex items-center gap-1.5">
-          <span className="font-semibold uppercase tracking-wide text-ink-500">At</span>
+          <span className="font-medium text-ink-500">At</span>
           <input
             type="time"
             value={atTime}
             onChange={(e) => setAtTime(e.target.value)}
-            className="rounded-md border border-ink-200 bg-white px-1.5 py-0.5 text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200"
+            className="rounded-md border border-ink-200 bg-white px-1.5 py-1 text-ink-800 transition focus:border-ink-500 focus:outline-none focus:ring-2 focus:ring-ink-200"
           />
         </label>
         <label className="flex items-center gap-1.5 font-medium text-ink-600">

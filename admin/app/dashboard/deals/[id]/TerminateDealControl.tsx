@@ -67,13 +67,13 @@ export function TerminateDealControl({
   };
 
   return (
-    <section className="mt-6 overflow-hidden rounded-2xl border border-rose-200 bg-rose-50/40">
+    <section className="overflow-hidden rounded-2xl border border-ink-200/80 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-rose-700">
+          <div className="text-[15px] font-semibold text-ink-900">
             If the deal falls through
           </div>
-          <p className="mt-1 text-sm text-rose-900/80">
+          <p className="mt-1 text-sm text-ink-500">
             Reverts this deal to before it went under contract -{' '}
             {isSeller
               ? 'your listing goes back on the market'
@@ -86,7 +86,7 @@ export function TerminateDealControl({
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="shrink-0 rounded-lg border border-rose-300 bg-white px-3.5 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
+            className="btn-secondary shrink-0 text-rose-700 hover:border-rose-300 hover:bg-rose-50"
           >
             Deal fell through
           </button>
@@ -94,15 +94,13 @@ export function TerminateDealControl({
       </div>
 
       {open && (
-        <div className="border-t border-rose-200 bg-white px-5 py-4">
+        <div className="border-t border-ink-100 bg-ink-50/50 px-5 py-4">
           <label className="block text-sm">
-            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-600">
-              What happened?
-            </span>
+            <span className="label">What happened?</span>
             <select
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm focus:border-ink-900 focus:outline-none"
+              className="input mt-1"
             >
               {REASONS.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -116,14 +114,14 @@ export function TerminateDealControl({
               type="button"
               onClick={submit}
               disabled={pending}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+              className="btn-danger"
             >
               {pending ? 'Reverting…' : 'Terminate & revert deal'}
             </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-lg border border-ink-300 bg-white px-4 py-2 text-sm font-semibold text-ink-700 transition hover:bg-ink-50"
+              className="btn-secondary"
             >
               Cancel
             </button>

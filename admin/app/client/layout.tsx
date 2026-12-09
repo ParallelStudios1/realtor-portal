@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { ClientNav } from './ClientNav';
@@ -28,20 +27,16 @@ export default async function ClientLayout({ children }: { children: React.React
     .maybeSingle();
 
   const brand = firm?.brand_color || '#0F172A';
-  const accent = firm?.accent_color || '#2563EB';
 
   return (
-    <div className="min-h-screen bg-ink-50">
-      <header
-        className="relative border-b border-ink-200"
-        style={{ backgroundColor: brand }}
-      >
+    <div className="min-h-screen bg-ink-50 pb-24 md:pb-0">
+      <header className="sticky top-0 z-30 border-b border-ink-200/80 bg-white/95 backdrop-blur">
         <ClientNav
           firmName={firm?.name || 'Realtor Portal'}
           logoUrl={firm?.logo_url || null}
           tagline={firm?.tagline || null}
           email={me.email || null}
-          accentColor={accent}
+          accentColor={brand}
           logoutAction={logoutAction}
         />
       </header>

@@ -67,12 +67,9 @@ export default async function MessagesPage() {
   }));
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-8">
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-          Direct · private
-        </div>
-        <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">
           Direct messages
         </h1>
         <p className="mt-1 text-sm text-ink-600">
@@ -83,7 +80,7 @@ export default async function MessagesPage() {
       </header>
 
       {threads.length === 0 ? (
-        <div className="bg-dotted rounded-2xl border border-dashed border-ink-300 bg-white p-14 text-center shadow-soft-sm">
+        <div className="surface px-6 py-14 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ink-900 text-white shadow-soft-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-7 w-7" aria-hidden>
               <path d="M21 12a8 8 0 11-3.1-6.32L21 5l-1 4 1 1a8 8 0 010 2z" strokeLinejoin="round" />

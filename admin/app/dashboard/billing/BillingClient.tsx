@@ -99,17 +99,17 @@ export function BillingClient({
               }
             >
               {isCurrent ? (
-                <div className="absolute -top-3 left-6 inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-soft-sm">
+                <div className="absolute -top-3 left-6 inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-medium text-white shadow-soft-sm">
                   Your plan
                 </div>
               ) : (
                 p.popular && (
-                  <div className="absolute -top-3 left-6 inline-flex items-center rounded-full bg-ink-900 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-soft-sm">
+                  <div className="absolute -top-3 left-6 inline-flex items-center rounded-full bg-ink-900 px-2.5 py-0.5 text-xs font-medium text-white shadow-soft-sm">
                     Most popular
                   </div>
                 )
               )}
-              <h3 className="text-sm font-bold uppercase tracking-wide text-ink-700">
+              <h3 className="text-[15px] font-semibold text-ink-900">
                 {p.name}
               </h3>
               <div className="mt-3 flex items-baseline gap-1">

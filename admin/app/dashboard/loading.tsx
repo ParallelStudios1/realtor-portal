@@ -6,7 +6,7 @@
  */
 export default function DashboardLoading() {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="mb-3 h-8 w-48 animate-pulse rounded bg-ink-200" />
       <div className="mb-8 h-4 w-64 animate-pulse rounded bg-ink-200" />
 

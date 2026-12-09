@@ -51,15 +51,12 @@ export default async function ClientHousesPage() {
     : { data: [] as any[] };
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10">
+    <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">
-          {isSeller ? 'Your listings' : 'Your search'}
-        </p>
-        <h1 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
-          {isSeller ? 'Homes you’re selling' : 'Houses'}
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">
+          {isSeller ? 'Homes you’re selling' : 'Homes'}
         </h1>
-        <p className="mt-1 text-sm text-ink-600">
+        <p className="mt-1 text-sm text-ink-500">
           {(houses?.length || 0)}{' '}
           {houses?.length === 1 ? 'property' : 'properties'}{' '}
           {isSeller ? 'on the market with your agent.' : 'from your agent.'}
@@ -67,8 +64,8 @@ export default async function ClientHousesPage() {
       </header>
 
       {!houses || houses.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-ink-300 bg-white bg-dotted p-12 text-center shadow-soft-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-ink-100">
+        <div className="surface px-6 py-14 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100">
             <svg
               aria-hidden
               viewBox="0 0 24 24"
@@ -83,10 +80,10 @@ export default async function ClientHousesPage() {
               <path d="M9 22V12h6v10" />
             </svg>
           </div>
-          <h3 className="mt-4 text-base font-semibold">
-            {isSeller ? 'No listings yet' : 'No houses yet'}
-          </h3>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-600">
+          <h2 className="mt-4 text-base font-semibold text-ink-900">
+            {isSeller ? 'No listings yet' : 'No homes yet'}
+          </h2>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-500">
             {isSeller
               ? "Add the home you're selling and your agent will take it from there."
               : "Your realtor hasn't added any properties to your search yet. When they do, they'll show up here."}
@@ -98,7 +95,7 @@ export default async function ClientHousesPage() {
           )}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {houses.map((h: any) => {
             // "Your home / Your offer" badges are buyer framing - a seller's
             // own listing carries its listing-status pill instead.
@@ -107,15 +104,15 @@ export default async function ClientHousesPage() {
             <Link
               key={h.id}
               href={`/client/houses/${h.id}`}
-              className="group relative overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft transition hover:-translate-y-0.5 hover:border-ink-300 hover:shadow-soft-lg"
+              className="group relative overflow-hidden rounded-2xl border border-ink-200/80 bg-white transition-colors hover:border-ink-300"
             >
               {badge === 'closed-home' && (
-                <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
+                <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full bg-ink-900 px-2.5 py-1 text-xs font-medium text-white">
                   Your home
                 </div>
               )}
               {badge === 'pending-home' && (
-                <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
+                <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-ink-900 ring-1 ring-ink-200">
                   Your offer
                 </div>
               )}
@@ -125,7 +122,7 @@ export default async function ClientHousesPage() {
                   <img
                     src={h.photo_url}
                     alt={h.address}
-                    className="h-full w-full object-cover transition group-hover:scale-[1.02]"
+                    className="h-full w-full object-cover"
                   />
                 ) : (
                   <div className="flex h-full items-center justify-center text-sm text-ink-400">
@@ -134,12 +131,12 @@ export default async function ClientHousesPage() {
                 )}
               </div>
               <div className="p-4">
-                <div className="text-base font-semibold leading-tight">
+                <div className="text-[15px] font-semibold leading-snug text-ink-900">
                   {h.address}
                 </div>
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-600">
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-500">
                   {h.list_price && (
-                    <span className="font-semibold text-ink-900">
+                    <span className="font-medium text-ink-900">
                       ${Number(h.list_price).toLocaleString()}
                     </span>
                   )}
@@ -150,14 +147,12 @@ export default async function ClientHousesPage() {
                   )}
                 </div>
                 {isSeller ? (
-                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-ink-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-600">
-                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-ink-400" />
+                  <div className="mt-3 inline-flex items-center rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-700">
                     {listingStatusLabel(h.listing_status)}
                   </div>
                 ) : (
                   h.status && (
-                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-ink-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-600">
-                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-ink-400" />
+                    <div className="mt-3 inline-flex items-center rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium capitalize text-ink-700">
                       {h.status.replace(/_/g, ' ')}
                     </div>
                   )

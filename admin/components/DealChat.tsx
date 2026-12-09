@@ -71,23 +71,19 @@ export function DealChat({
   }
 
   return (
-    <section className="surface overflow-hidden">
-      <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-3.5">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500">
-          Deal chat
-        </h2>
-        <span className="text-[11px] text-ink-400">
-          Everyone on this deal
-        </span>
+    <section id="chat" className="surface scroll-mt-24 overflow-hidden">
+      <div className="flex items-baseline justify-between gap-3 border-b border-ink-100 px-5 py-4">
+        <h2 className="text-[15px] font-semibold text-ink-900">Deal chat</h2>
+        <span className="text-xs text-ink-500">Everyone on this deal sees it</span>
       </div>
 
       <div
         ref={scrollRef}
-        className="max-h-96 space-y-3 overflow-y-auto bg-ink-50 px-4 py-4 sm:px-5"
+        className="max-h-96 space-y-3 overflow-y-auto bg-ink-50/60 px-4 py-4 sm:px-5"
       >
         {messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ink-100 text-ink-400">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink-400 ring-1 ring-ink-200">
               <svg
                 aria-hidden
                 viewBox="0 0 24 24"
@@ -121,12 +117,12 @@ export function DealChat({
                 <div className="max-w-[80%]">
                   <div
                     className={
-                      'mb-0.5 flex items-baseline gap-2 px-1 text-[10px] font-bold uppercase tracking-wide ' +
-                      (own ? 'justify-end text-ink-400' : 'text-ink-400')
+                      'mb-1 flex items-baseline gap-2 px-1 text-xs ' +
+                      (own ? 'justify-end text-ink-500' : 'text-ink-500')
                     }
                   >
-                    <span>{own ? 'You' : m.senderName}</span>
-                    <span className="font-medium normal-case tracking-normal text-ink-400">
+                    <span className="font-medium text-ink-700">{own ? 'You' : m.senderName}</span>
+                    <span className="text-ink-400">
                       <LocalDateTime
                         value={m.created_at}
                         dateOptions={{ month: 'short', day: 'numeric' }}
@@ -137,7 +133,7 @@ export function DealChat({
                   </div>
                   <div
                     className={
-                      'rounded-2xl px-4 py-2.5 text-sm shadow-soft-xs ' +
+                      'rounded-2xl px-4 py-2.5 text-sm ' +
                       (own
                         ? 'rounded-br-md bg-ink-900 text-white'
                         : 'rounded-bl-md border border-ink-200 bg-white text-ink-900')
@@ -202,13 +198,12 @@ export function DealChat({
               )}
             </button>
           </div>
-          <p className="mt-1.5 px-1 text-[10px] text-ink-400">
-            Visible to everyone on this deal. Press {'⌘'}/Ctrl + Enter to
-            send.
+          <p className="mt-1.5 hidden px-1 text-xs text-ink-400 sm:block">
+            Press {'⌘'}/Ctrl + Enter to send.
           </p>
         </form>
       ) : (
-        <div className="border-t border-ink-200 bg-white px-5 py-3 text-[11px] text-ink-400">
+        <div className="border-t border-ink-200 bg-white px-5 py-3 text-xs text-ink-500">
           You have read-only access to this deal chat.
         </div>
       )}

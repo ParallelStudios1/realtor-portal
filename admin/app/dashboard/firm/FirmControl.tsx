@@ -105,7 +105,7 @@ export function FirmControl({
       <div className="lg:col-span-2 space-y-5">
         <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
           <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-3.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+            <h2 className="text-[15px] font-semibold text-ink-900">
               People ({members.length})
             </h2>
             {isAdmin && (
@@ -119,7 +119,7 @@ export function FirmControl({
             )}
           </div>
           {members.length === 0 ? (
-            <div className="bg-dotted px-5 py-10 text-center text-sm text-ink-500">
+            <div className="px-5 py-10 text-center text-sm text-ink-500">
               Just you for now. Invite a teammate to get started.
             </div>
           ) : (
@@ -147,7 +147,7 @@ export function FirmControl({
         {pendingInvites.length > 0 && (
           <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
             <div className="border-b border-ink-100 px-5 py-3.5">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+              <h2 className="text-[15px] font-semibold text-ink-900">
                 Pending invites ({pendingInvites.length})
               </h2>
             </div>
@@ -176,7 +176,7 @@ export function FirmControl({
 
       <aside className="space-y-5">
         <section className="rounded-2xl border border-ink-200 bg-white p-5 shadow-soft">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+          <h3 className="text-[15px] font-semibold text-ink-900">
             Role reference
           </h3>
           <ul className="mt-3 space-y-2.5 text-xs">
@@ -237,8 +237,8 @@ function MemberRow({
           <div className="truncate text-sm font-semibold">
             {m.full_name || m.email}
             {isSelf && (
-              <span className="ml-1.5 rounded bg-ink-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-ink-600">
-                you
+              <span className="ml-1.5 rounded bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-600">
+                You
               </span>
             )}
           </div>
@@ -474,7 +474,7 @@ function PhaseLabelsCard({
     <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
       <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-3.5">
         <div>
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+          <h2 className="text-[15px] font-semibold text-ink-900">
             Phase labels
           </h2>
           <p className="mt-0.5 text-[11px] text-ink-400">
@@ -497,7 +497,7 @@ function PhaseLabelsCard({
                 key={p.id}
                 className="flex items-center justify-between border-b border-ink-50 py-1"
               >
-                <span className="text-[11px] uppercase tracking-wider text-ink-400">
+                <span className="text-[13px] text-ink-500">
                   {p.defaultLabel}
                 </span>
                 <span className="font-semibold">
@@ -510,7 +510,7 @@ function PhaseLabelsCard({
           <div className="space-y-3">
             {PHASES.map((p) => (
               <div key={p.id} className="grid grid-cols-12 items-center gap-2">
-                <span className="col-span-3 text-[11px] uppercase tracking-wider text-ink-500">
+                <span className="col-span-3 text-[13px] text-ink-500">
                   {p.defaultLabel}
                 </span>
                 <input

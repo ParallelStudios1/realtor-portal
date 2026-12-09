@@ -211,7 +211,7 @@ export function UploadDocumentClient({
   return (
     <div className="mt-6 space-y-4 rounded-xl border border-ink-200 bg-white p-5">
       <label className="block text-sm">
-        <span className="block text-xs font-semibold uppercase tracking-wide text-ink-500">
+        <span className="block text-[13px] font-medium text-ink-500">
           Folder
         </span>
         <select
@@ -226,7 +226,7 @@ export function UploadDocumentClient({
       </label>
 
       <div className="space-y-2">
-        <span className="block text-xs font-semibold uppercase tracking-wide text-ink-500">
+        <span className="block text-[13px] font-medium text-ink-500">
           Who can see this?
         </span>
         <div className="grid gap-1.5">

@@ -98,7 +98,7 @@ export function DocumentRow({
       {open && (
         <div className="mt-3 space-y-2 border-t border-ink-100 pt-3">
           <label className="block text-xs">
-            <span className="block text-[10px] font-bold uppercase tracking-wide text-ink-500">
+            <span className="block text-xs font-medium text-ink-500">
               Folder
             </span>
             <select

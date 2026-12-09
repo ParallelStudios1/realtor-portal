@@ -15,7 +15,7 @@ export default async function OnboardingPage() {
     <main className="min-h-screen bg-ink-50 py-12">
       <div className="mx-auto max-w-2xl px-6">
         <div className="mb-8 flex items-center gap-2.5 text-sm text-ink-500">
-          <span className="rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+          <span className="rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-medium text-white">
             Step 1 of 1
           </span>
           <span className="font-medium">Make it yours</span>

@@ -133,10 +133,8 @@ export function DealProgressTimeline({
   const currentIdx = DEAL_PHASES.findIndex((p) => p.id === phase);
 
   return (
-    <section className="rounded-2xl border border-ink-200 bg-white p-5 sm:p-6">
-      <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">
-        Your progress
-      </div>
+    <section className="rounded-2xl border border-ink-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
+      <h2 className="text-[15px] font-semibold text-ink-900">Your progress</h2>
 
       <ol className="mt-4">
         {DEAL_PHASES.map((p, i) => {
@@ -198,7 +196,7 @@ export function DealProgressTimeline({
 
                 {isCurrent && subphase && (
                   <span
-                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
                     style={{ backgroundColor: accent + '15', color: accent }}
                   >
                     <span
@@ -220,7 +218,7 @@ export function DealProgressTimeline({
 
                 {isCurrent && nextStepHintFor(p.id, kind) && (
                   <p
-                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold"
+                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium"
                     style={{ color: accent }}
                   >
                     <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
@@ -243,9 +241,7 @@ export function DealProgressTimeline({
 
       {upcomingDates.length > 0 && (
         <div className="mt-5 border-t border-ink-100 pt-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">
-            Coming up
-          </div>
+          <h3 className="text-sm font-semibold text-ink-900">Coming up</h3>
           <ul className="mt-3 space-y-2.5">
             {upcomingDates.map((d) => (
               <li

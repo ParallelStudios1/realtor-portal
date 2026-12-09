@@ -241,3 +241,74 @@ export function roleLabel(role: string | null | undefined): string {
       return role.charAt(0).toUpperCase() + role.slice(1).replace(/_/g, ' ');
   }
 }
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+  back,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+  back?: { href: string; label: string };
+}) {
+  return (
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        {back ? (
+          <Link
+            href={back.href}
+            className="mb-2 inline-flex items-center gap-1 text-sm text-ink-500 transition-colors hover:text-ink-900"
+          >
+            <span aria-hidden>←</span> {back.label}
+          </Link>
+        ) : null}
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">{title}</h1>
+        {description ? <p className="mt-1 text-sm text-ink-500">{description}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}
+
+export function Stat({
+  label,
+  value,
+  href,
+  hint,
+}: {
+  label: string;
+  value: React.ReactNode;
+  href?: string;
+  hint?: React.ReactNode;
+}) {
+  const body = (
+    <>
+      <div className="text-sm text-ink-500">{label}</div>
+      <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-ink-900">{value}</div>
+      {hint ? <div className="mt-1 text-xs text-ink-500">{hint}</div> : null}
+    </>
+  );
+  return href ? (
+    <Link href={href} className="card-interactive block p-4">
+      {body}
+    </Link>
+  ) : (
+    <div className="surface p-4">{body}</div>
+  );
+}
+
+/** Deal display name: the client, else the deal's own name, else its kind. */
+export function dealTitle(d: {
+  name?: string | null;
+  kind?: string | null;
+  client?: { full_name?: string | null; email?: string | null } | null;
+}): string {
+  return (
+    d.client?.full_name ||
+    d.name ||
+    d.client?.email ||
+    (d.kind === 'seller' ? 'Listing' : 'Purchase')
+  );
+}

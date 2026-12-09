@@ -238,7 +238,7 @@ export function ValueClient({
 
             {/* Range card */}
             <div className="mt-6 rounded-2xl border border-ink-200 bg-white p-6 shadow-soft-md">
-              <div className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <div className="text-[13px] font-medium text-ink-500">
                 Estimated value range
               </div>
               <div className="mt-2 flex items-baseline gap-3">
@@ -308,7 +308,7 @@ export function ValueClient({
                 aria-hidden
                 className="select-none px-6 py-6 [filter:blur(6px)]"
               >
-                <div className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                <div className="text-[13px] font-medium text-ink-500">
                   Full report
                 </div>
                 <div className="mt-2 h-5 w-2/3 rounded bg-ink-200" />
@@ -412,7 +412,7 @@ export function ValueClient({
               home would list for today.
             </p>
             <div className="mt-6 rounded-md bg-ink-50 px-4 py-3 text-sm text-ink-700">
-              <div className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+              <div className="text-[13px] font-medium text-ink-500">
                 Your estimated value
               </div>
               <div

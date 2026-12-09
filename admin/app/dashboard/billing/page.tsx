@@ -177,11 +177,8 @@ export default async function BillingPage({
     planTier === 'solo' ? 'team' : planTier === 'team' ? 'brokerage' : null;
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-8">
-      <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-        Plan &amp; usage
-      </div>
-      <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">Billing</h1>
+    <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Billing</h1>
       <p className="mt-1 text-sm text-ink-600">
         {me.firm_status === 'trial' ? (
           <>
@@ -236,7 +233,7 @@ export default async function BillingPage({
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
+              <div className="text-[13px] font-medium text-ink-500">
                 Current plan
               </div>
               <div className="mt-1 text-xl font-semibold text-ink-900">{planName}</div>

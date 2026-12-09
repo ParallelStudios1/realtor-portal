@@ -30,18 +30,15 @@ export default async function ClientDocumentsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">
-          Paperwork
-        </p>
-        <h1 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">Documents</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Documents</h1>
         <p className="mt-1 text-sm text-ink-600">
           Disclosures, contracts, and other paperwork your agent shares with you.
         </p>
       </header>
 
       {!documents || documents.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-ink-300 bg-white bg-dotted p-12 text-center shadow-soft-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-ink-100">
+        <div className="surface mt-6 px-6 py-14 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink-100">
             <svg
               aria-hidden
               viewBox="0 0 24 24"
@@ -56,7 +53,7 @@ export default async function ClientDocumentsPage() {
               <path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z" />
             </svg>
           </div>
-          <h3 className="mt-4 text-base font-semibold">No documents yet</h3>
+          <h3 className="mt-4 text-base font-semibold text-ink-900">No documents yet</h3>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-600">
             Anything your agent uploads - disclosures, contracts, closing
             paperwork - will appear here.

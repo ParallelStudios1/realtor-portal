@@ -14,10 +14,7 @@ export default async function ClientProfilePage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-400">
-          Account
-        </p>
-        <h1 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">Profile</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Profile</h1>
         <p className="mt-1 text-sm text-ink-600">
           Update your name and password.
         </p>

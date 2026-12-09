@@ -7,6 +7,7 @@ import { ScheduleVisitClient } from './ScheduleVisitClient';
 import { AgreedHouseClient } from './AgreedHouseClient';
 import { SellerListingControls } from './SellerListingControls';
 import { listingStatusLabel } from '@/lib/dealKind';
+import { FmlsListingLine, FmlsDisclaimer } from '@/components/FmlsDisclaimer';
 
 export const dynamic = 'force-dynamic';
 
@@ -169,10 +170,10 @@ export default async function HouseDetailPage({
     .maybeSingle();
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+    <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
         href="/client/houses"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-500 transition hover:text-ink-900"
+        className="inline-flex items-center gap-1.5 text-sm text-ink-500 transition hover:text-ink-900"
       >
         <svg
           aria-hidden
@@ -186,10 +187,10 @@ export default async function HouseDetailPage({
         >
           <path d="m15 18-6-6 6-6" />
         </svg>
-        Back to houses
+        Homes
       </Link>
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft-md">
+      <div className="mt-4 overflow-hidden rounded-2xl border border-ink-200/80 bg-white">
         <div className="aspect-video w-full bg-ink-100">
           {house.photo_url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -206,8 +207,8 @@ export default async function HouseDetailPage({
         </div>
 
         <div className="p-5">
-          <h1 className="text-2xl font-bold tracking-tight">{house.address}</h1>
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-ink-600">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-900">{house.address}</h1>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-500">
             {house.list_price && (
               <span className="text-base font-semibold text-ink-900">
                 ${Number(house.list_price).toLocaleString()}
@@ -219,10 +220,13 @@ export default async function HouseDetailPage({
               <span>{Number(house.square_feet).toLocaleString()} sqft</span>
             )}
           </div>
+          {(house as any).mls_number && (
+            <FmlsListingLine mlsNumber={(house as any).mls_number} updatedAt={(house as any).fmls_updated_at ?? null} />
+          )}
 
           {house.notes && (
-            <div className="mt-4 rounded-xl border border-ink-200 bg-ink-50 p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+            <div className="mt-4 rounded-xl bg-ink-50 p-4">
+              <div className="text-[13px] font-medium text-ink-500">
                 {isSellerListing ? 'Notes' : 'From your agent'}
               </div>
               <p className="mt-1.5 whitespace-pre-wrap text-sm text-ink-700">
@@ -236,7 +240,7 @@ export default async function HouseDetailPage({
               href={house.listing_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-ink-900 hover:underline"
+              className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-ink-900 underline decoration-ink-300 underline-offset-4 hover:decoration-ink-900"
             >
               View original listing
               <svg
@@ -264,9 +268,9 @@ export default async function HouseDetailPage({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="font-semibold text-ink-900">This is your listing</div>
+                  <div className="font-medium text-ink-900">This is your listing</div>
                   <span
-                    className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                    className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
                     style={{
                       backgroundColor: (agBrandColor || '#0F172A') + '15',
                       color: agBrandColor || '#0F172A',
@@ -314,6 +318,7 @@ export default async function HouseDetailPage({
             </>
           )}
         </div>
+        {(house as any).mls_number && <FmlsDisclaimer />}
       </div>
 
       {/* Rating - buyer feedback on a candidate home. Not shown on a seller's
@@ -321,16 +326,14 @@ export default async function HouseDetailPage({
       {!isSellerListing && (
         <section
           className={
-            'mt-6 rounded-2xl border bg-white p-5 shadow-soft ' +
-            (showPostTourPrompt
-              ? 'border-amber-300 ring-2 ring-amber-100'
-              : 'border-ink-200')
+            'mt-6 rounded-2xl border bg-white p-5 ' +
+            (showPostTourPrompt ? 'border-amber-300' : 'border-ink-200/80')
           }
         >
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+          <h2 className="text-[15px] font-semibold text-ink-900">
             {showPostTourPrompt ? 'How was the tour?' : 'What do you think?'}
-          </div>
-          <p className="mt-1 text-sm text-ink-600">
+          </h2>
+          <p className="mt-1 text-sm text-ink-500">
             {showPostTourPrompt
               ? 'You just toured this place. Rate it 1-5 and add a note - your agent reads this to find better matches.'
               : 'Your agent uses your feedback to filter what they show you next.'}

@@ -13,14 +13,11 @@ export default async function NewClientPage({ searchParams }: { searchParams: { 
   const me = await getMe();
   if ((me as any)?.firm_type === 'law_firm') redirect('/attorney/new');
   return (
-    <main className="mx-auto max-w-2xl px-6 py-8">
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
       <Link href="/dashboard/clients" className="text-sm font-semibold text-ink-500 transition hover:text-ink-900">
         ← Back to clients
       </Link>
-      <div className="mt-4 text-[11px] font-bold uppercase tracking-wider text-ink-500">
-        New client
-      </div>
-      <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">Invite a client</h1>
+      <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Invite a client</h1>
       <p className="mt-1 text-sm text-ink-600">
         We'll email them a one-tap link to download the app and join your portal.
       </p>

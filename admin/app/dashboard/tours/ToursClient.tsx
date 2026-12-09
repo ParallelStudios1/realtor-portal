@@ -176,7 +176,7 @@ export function ToursClient({
       )}
 
       <section>
-        <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+        <h2 className="mb-3 text-[15px] font-semibold text-ink-900">
           Pending ({pending.length})
         </h2>
         {pending.length === 0 ? (
@@ -261,12 +261,12 @@ export function ToursClient({
 
       {recent.length > 0 && (
         <section>
-          <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">
+          <h2 className="mb-3 text-[15px] font-semibold text-ink-900">
             Recent
           </h2>
           <div className="surface overflow-hidden p-0">
             <table className="w-full text-sm">
-              <thead className="border-b border-ink-200 bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">
+              <thead className="border-b border-ink-200 bg-ink-50 text-left text-[13px] text-ink-500">
                 <tr>
                   <th className="px-4 py-3">House</th>
                   <th className="px-4 py-3">Client</th>

@@ -31,73 +31,74 @@ body {
   background: rgba(15, 23, 42, 0.22);
 }
 
-/* Focus polish — use a soft ring rather than the default 3px blue outline. */
+/* Keyboard focus: a calm ink ring instead of the browser default. */
 *:focus-visible {
-  outline: 2px solid rgba(37, 99, 235, 0.4);
+  outline: 2px solid rgba(15, 23, 42, 0.35);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
-/* Reusable surface utilities — flat ink fills, no gradients. */
+/* Reusable surface utilities — flat ink fills, no gradients. One card, one
+   button family, one input; every screen builds from these. */
 @layer components {
   .surface {
-    @apply rounded-2xl border border-ink-200/80 bg-white shadow-soft transition duration-200 ease-snap;
+    @apply rounded-2xl border border-ink-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)];
   }
   .surface-elev {
-    @apply rounded-2xl border border-ink-200/80 bg-white shadow-soft-md transition duration-200 ease-snap;
+    @apply rounded-2xl border border-ink-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.18)];
   }
   .surface-muted {
     @apply rounded-2xl border border-ink-200/80 bg-ink-50;
   }
-  /* Interactive card — gentle lift + crisper border on hover. Apply to any
-     card the user can click (deal cards, house cards, action tiles). */
+  /* Clickable card — border and fill respond, nothing jumps. */
   .card-interactive {
-    @apply rounded-2xl border border-ink-200/80 bg-white shadow-soft transition duration-200 ease-snap hover:-translate-y-0.5 hover:border-ink-300 hover:shadow-soft-lg;
+    @apply rounded-2xl border border-ink-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-150 hover:border-ink-300 hover:bg-ink-50/50;
   }
-  /* Consistent eyebrow/section label. */
+  /* Small label above a heading. Sentence case reads calmer than shouting. */
   .eyebrow {
-    @apply text-[11px] font-bold uppercase tracking-[0.16em] text-ink-400;
+    @apply text-[13px] font-medium text-ink-500;
   }
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-700;
+    @apply inline-flex items-center gap-1 rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-700;
   }
   .chip-blue {
-    @apply inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-800;
+    @apply inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-600/15;
   }
   .chip-emerald {
-    @apply inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-800;
+    @apply inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/15;
   }
   .chip-amber {
-    @apply inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800;
+    @apply inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20;
   }
   .chip-rose {
-    @apply inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-800;
+    @apply inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-600/15;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition duration-200 ease-snap hover:-translate-y-px hover:bg-ink-800 hover:shadow-soft-md active:translate-y-0 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none disabled:shadow-none disabled:translate-y-0;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-ink-800 active:bg-ink-950 disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-ink-300 bg-white px-4 py-2.5 text-sm font-semibold text-ink-700 shadow-soft-xs transition duration-200 ease-snap hover:-translate-y-px hover:border-ink-400 hover:bg-ink-50 hover:shadow-soft active:translate-y-0 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-ink-200 bg-white px-4 py-2.5 text-sm font-semibold text-ink-800 transition-colors duration-150 hover:border-ink-300 hover:bg-ink-50 disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-ink-700 transition hover:bg-ink-100 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition-colors duration-150 hover:bg-ink-100 hover:text-ink-900 disabled:pointer-events-none disabled:opacity-50;
   }
-  /* Compact controls — for dense inline editors (e.g. per-date deadline
-     reminders). Flat ink, hairline borders, consistent with btn-secondary. */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 disabled:pointer-events-none disabled:opacity-50;
+  }
+  /* Compact controls for dense inline editors (deadline reminders etc.). */
   .btn-xs {
-    @apply inline-flex items-center justify-center gap-1 rounded-md border border-ink-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-ink-700 transition hover:bg-ink-50 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-1 rounded-md border border-ink-200 bg-white px-2 py-0.5 text-[11px] font-medium text-ink-700 transition-colors hover:bg-ink-50 disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-xs-solid {
-    @apply inline-flex items-center justify-center gap-1 rounded-md bg-ink-900 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-ink-700 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-1 rounded-md bg-ink-900 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-ink-700 disabled:pointer-events-none disabled:opacity-50;
   }
   .chip-xs {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide;
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium;
   }
   .input {
-    @apply w-full rounded-xl border border-ink-300 bg-white px-3.5 py-2.5 text-sm shadow-soft-xs transition placeholder:text-ink-400 focus:border-ink-500 focus:outline-none focus:ring-4 focus:ring-ink-900/5;
+    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm text-ink-900 transition placeholder:text-ink-400 focus:border-ink-400 focus:outline-none focus:ring-4 focus:ring-ink-900/[0.06] disabled:bg-ink-50 disabled:text-ink-500;
   }
   .label {
-    @apply block text-xs font-semibold uppercase tracking-wide text-ink-500;
+    @apply block text-[13px] font-medium text-ink-700;
   }
   /* Universal pending-button spinner. Any element with [data-loading="true"]
      gets a spinner prepended via CSS — no React change needed. Pair with
@@ -127,34 +128,19 @@ body {
     }
   }
 
-  /* Subtle dotted background — used on empty-state cards to give them
-     personality without distracting from the message. */
-  .bg-dotted {
-    background-image: radial-gradient(
-      circle at 1px 1px,
-      rgba(15, 23, 42, 0.08) 1px,
-      transparent 0
-    );
-    background-size: 16px 16px;
-  }
 }
 
-/* Skeleton shimmer for loading states. */
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
+/* Loading placeholders: a flat fill that gently pulses (no gradients). */
+@keyframes rp-pulse {
+  0%,
   100% {
-    background-position: 200% 0;
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(226, 232, 240, 0.6) 0%,
-    rgba(241, 245, 249, 1) 50%,
-    rgba(226, 232, 240, 0.6) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  background-color: rgb(226 232 240 / 0.8);
+  animation: rp-pulse 1.4s ease-in-out infinite;
 }

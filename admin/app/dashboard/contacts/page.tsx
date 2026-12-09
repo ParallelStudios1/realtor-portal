@@ -207,13 +207,10 @@ export default async function ContactsPage({
   );
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-            Address book
-          </div>
-          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">Contacts</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Contacts</h1>
           <p className="mt-1 max-w-2xl text-sm text-ink-600">
             Every person you&apos;ve worked with - clients, co-realtors,
             attorneys, inspectors, lenders. Auto-built from your past deals,
@@ -275,7 +272,7 @@ export default async function ContactsPage({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-dotted rounded-2xl border border-dashed border-ink-300 bg-white p-14 text-center shadow-soft-sm">
+        <div className="surface px-6 py-14 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ink-900 text-white shadow-soft-sm">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-7 w-7" aria-hidden>
               <rect x="4" y="3" width="16" height="18" rx="2" />
@@ -335,7 +332,7 @@ export default async function ContactsPage({
                 {Array.from(c.roles).map((r) => (
                   <span
                     key={r}
-                    className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-700"
+                    className="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-700 capitalize"
                   >
                     {r.replace(/_/g, ' ')}
                   </span>

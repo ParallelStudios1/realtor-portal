@@ -25,11 +25,8 @@ export default async function BrandingPage() {
     .single();
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-8">
-      <div className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
-        Firm identity
-      </div>
-      <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-ink-900">Branding</h1>
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
+      <h1 className="text-2xl font-semibold tracking-tight text-ink-900 sm:text-[28px]">Branding</h1>
       <p className="mt-1 text-sm text-ink-600">How your firm shows up in the client app.</p>
 
       <div className="mt-8 rounded-2xl border border-ink-200 bg-white p-8 shadow-soft">
