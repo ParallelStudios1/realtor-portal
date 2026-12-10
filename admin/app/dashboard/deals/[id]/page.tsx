@@ -146,10 +146,10 @@ export default async function DealDetailPage({
       .order('date', { ascending: true }),
     supabase
       .from('documents')
-      .select('id, name, storage_path, mime_type, folder, created_at')
+      .select('id, name, storage_path, mime_type, folder, created_at, visibility')
       .eq('search_id', params.id)
       .order('created_at', { ascending: false })
-      .limit(20),
+      .limit(300),
     supabase
       .from('deal_participants')
       .select(

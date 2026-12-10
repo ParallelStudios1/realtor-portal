@@ -40,12 +40,12 @@ export function DocusignSendButton({
   }
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <a
         href={dsUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+        className="btn-secondary px-3 py-1.5 text-xs"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 17c4 1 9-5 13-1 2 2 5 0 5 0" />
@@ -60,7 +60,7 @@ export function DocusignSendButton({
       <button
         type="button"
         onClick={copyDocUrl}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        className="btn-ghost px-3 py-1.5 text-xs"
       >
         {copied ? (
           <>

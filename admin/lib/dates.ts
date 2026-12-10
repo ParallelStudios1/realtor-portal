@@ -29,7 +29,7 @@ function parseYmd(
  * day, with no timezone shift. Output is identical on server and client.
  * Returns '' for null/undefined/unparseable input.
  *
- * Default style matches the previous `toLocaleDateString()` (e.g. "6/6/2026").
+ * Default style is "Jun 6, 2026".
  * Pass Intl options to customize (a fixed `timeZone: 'UTC'` is applied so the
  * result never depends on the runtime's zone).
  */
@@ -45,7 +45,10 @@ export function formatDateOnly(
   // same literal day everywhere. (Date(y, m-1, d) would be local-stable too,
   // but a UTC anchor + UTC formatting is bulletproof across server/client.)
   const date = new Date(Date.UTC(parts.y, parts.m - 1, parts.d));
-  return date.toLocaleDateString(locale, { timeZone: 'UTC', ...opts });
+  return date.toLocaleDateString(locale, {
+    timeZone: 'UTC',
+    ...(opts || { month: 'short', day: 'numeric', year: 'numeric' }),
+  });
 }
 
 /** "Sat, Jun 6" style for a DATE-ONLY value. Timezone-stable. */

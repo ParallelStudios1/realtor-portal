@@ -40,10 +40,10 @@ export function SubphaseEditor({
 
   if (!editing) {
     return (
-      <div className="flex min-w-0 items-center gap-2 text-sm">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
         <span className="text-ink-500">Status:</span>
         {saved ? (
-          <span className="truncate font-medium text-ink-900">{saved}</span>
+          <span className="min-w-0 break-words font-medium text-ink-900">{saved}</span>
         ) : (
           <span className="text-ink-400">none yet</span>
         )}

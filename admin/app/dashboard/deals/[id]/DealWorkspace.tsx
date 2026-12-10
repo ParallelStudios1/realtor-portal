@@ -481,11 +481,13 @@ export function DealWorkspace(props: {
                       const isAgreed = agreedHome?.id === h.id;
                       return (
                         <li key={h.id} className={'flex items-start gap-4 px-5 py-3.5 ' + (isAgreed ? 'bg-ink-50/70' : '')}>
-                          <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-ink-100">
+                          <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink-100 text-ink-300">
                             {h.photo_url ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={h.photo_url} alt="" className="h-full w-full object-cover" />
-                            ) : null}
+                            ) : (
+                              <HouseGlyph />
+                            )}
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -590,6 +592,7 @@ export function DealWorkspace(props: {
                               value={s.scheduled_at}
                               dateOptions={{ weekday: 'short', month: 'short', day: 'numeric' }}
                               timeOptions={{ hour: 'numeric', minute: '2-digit' }}
+                              separator=" · "
                             />{' '}
                             · {s.duration_minutes || 30} min
                             {attendeeCount > 0 ? ` · ${attendeeCount} attendee${attendeeCount === 1 ? '' : 's'}` : ''}
@@ -647,8 +650,24 @@ export function DealWorkspace(props: {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-ink-900">{t.house?.address || 'A home'}</div>
                       <div className="text-xs text-ink-500">
-                        {t.preferred_when ? 'Asked for ' + t.preferred_when + ' · ' : ''}
-                        <LocalDateTime value={t.created_at} dateOptions={{ month: 'short', day: 'numeric' }} />
+                        {t.requested_at || (t.preferred_when && !Number.isNaN(Date.parse(t.preferred_when))) ? (
+                          <>
+                            For{' '}
+                            <LocalDateTime
+                              value={t.requested_at || t.preferred_when}
+                              dateOptions={{ weekday: 'short', month: 'short', day: 'numeric' }}
+                              timeOptions={{ hour: 'numeric', minute: '2-digit' }}
+                              separator=" · "
+                            />
+                          </>
+                        ) : t.preferred_when ? (
+                          <>Asked for {t.preferred_when}</>
+                        ) : (
+                          <>
+                            Requested <LocalDateTime value={t.created_at} dateOptions={{ month: 'short', day: 'numeric' }} />
+                          </>
+                        )}
+                        {t.notes ? <span className="text-ink-400"> · {t.notes}</span> : null}
                       </div>
                     </div>
                     <Pill tone={t.status === 'confirmed' ? 'green' : t.status === 'declined' || t.status === 'cancelled' ? 'red' : 'amber'}>
@@ -685,7 +704,7 @@ export function DealWorkspace(props: {
             {documents.length === 0 ? (
               <p className="text-sm text-ink-500">Contracts, disclosures and anything else you share shows up here.</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="-mx-2 -my-1 divide-y divide-ink-100">
                 {visibleDocs.map((d: any) => (
                   <DocumentRow key={d.id} clientId={clientId} doc={d as any} />
                 ))}
@@ -718,7 +737,12 @@ export function DealWorkspace(props: {
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ink-300" />
                       <span className="min-w-0 flex-1">
                         <span className="font-medium text-ink-800">{activityLabel(a.action)}</span>
-                        {a.target ? <span className="text-ink-500"> · {activityTarget(a, deal.kind)}</span> : null}
+                        {a.target ? (
+                          <span className="text-ink-500">
+                            {a.action === 'phase_change' || a.action === 'phase_changed' ? ' ' : ' · '}
+                            {activityTarget(a, deal.kind)}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="shrink-0 text-xs text-ink-400">
                         <Ago iso={a.created_at} />
@@ -743,26 +767,38 @@ export function DealWorkspace(props: {
         {/* Right rail */}
         <aside className="space-y-6">
           <Section title="Numbers" action={<DealActionButton action="financials" className="btn-ghost px-2.5 py-1 text-xs">Edit</DealActionButton>}>
-            {!deal.agreed_price && !deal.closing_amount && !deal.earnest_money && deal.commission_pct == null ? (
-              <div>
-                <p className="text-sm text-ink-500">No numbers yet.</p>
-                <DealActionButton action="financials" className="btn-secondary mt-3 w-full text-sm">
-                  Add price and terms
-                </DealActionButton>
-              </div>
-            ) : (
-              <dl className="-my-1 divide-y divide-ink-100">
-                <FRow label="Agreed price" value={deal.agreed_price} money />
-                <FRow label="Closing" value={deal.closing_amount} money />
-                <FRow label="Earnest money" value={deal.earnest_money} money />
-                <FRow label="Commission" value={deal.commission_pct != null ? deal.commission_pct + '%' : null} />
-              </dl>
-            )}
+            {(() => {
+              const rows: Array<{ label: string; value: any; money?: boolean }> = [
+                { label: "Buyer's target offer", value: deal.buyer_desired_offer, money: true },
+                { label: 'Offer', value: deal.offer_amount, money: true },
+                { label: 'Counter offer', value: deal.counter_offer_amount, money: true },
+                { label: 'Agreed price', value: deal.agreed_price, money: true },
+                { label: 'Closing amount', value: deal.closing_amount, money: true },
+                { label: 'Earnest money', value: deal.earnest_money, money: true },
+                { label: 'Commission', value: deal.commission_pct != null ? deal.commission_pct + '%' : null },
+                { label: 'Closing date', value: deal.closing_date ? formatDateOnly(deal.closing_date) : null },
+              ].filter((r) => r.value != null && r.value !== '' && Number(r.value) !== 0);
+              return rows.length === 0 ? (
+                <div>
+                  <p className="text-sm text-ink-500">No numbers yet.</p>
+                  <DealActionButton action="financials" className="btn-secondary mt-3 w-full text-sm">
+                    Add price and terms
+                  </DealActionButton>
+                </div>
+              ) : (
+                <dl className="-my-1 divide-y divide-ink-100">
+                  {rows.map((r) => (
+                    <FRow key={r.label} label={r.label} value={r.value} money={r.money} />
+                  ))}
+                </dl>
+              );
+            })()}
             {deal.contract_url && (
               <a href={deal.contract_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-medium text-ink-700 underline decoration-ink-300 underline-offset-4 hover:decoration-ink-900">
                 View the contract
               </a>
             )}
+            {deal.notes && <p className="mt-3 whitespace-pre-wrap border-t border-ink-100 pt-3 text-sm text-ink-600">{deal.notes}</p>}
           </Section>
 
           <Section
@@ -792,7 +828,7 @@ export function DealWorkspace(props: {
                           </span>
                         </span>
                         <span className="shrink-0 text-right text-xs">
-                          <span className={overdue ? 'font-semibold text-rose-600' : 'font-medium text-ink-700'}>{formatDateOnly(d.date)}</span>
+                          <span className={overdue ? 'font-semibold text-rose-600' : 'font-medium text-ink-700'}>{formatDateOnly(d.date, { month: 'short', day: 'numeric' })}</span>
                           {d.event_time ? <span className="block text-ink-500">{formatTime(d.event_time)}</span> : null}
                         </span>
                       </div>
@@ -904,6 +940,14 @@ export function DealWorkspace(props: {
         />
       )}
     </main>
+  );
+}
+
+function HouseGlyph() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+    </svg>
   );
 }
 
@@ -1201,7 +1245,7 @@ function timeAgoShort(iso: string) {
   if (h < 24) return h + 'h';
   const d = Math.floor(h / 24);
   if (d < 7) return d + 'd';
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 // Relative time differs between server render and client hydrate — render it

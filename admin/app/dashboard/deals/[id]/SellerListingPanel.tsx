@@ -134,11 +134,15 @@ export function SellerListingPanel({
             return (
               <li key={h.id} className="px-5 py-4">
                 <div className="flex items-start gap-4">
-                  <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-ink-100">
+                  <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink-100 text-ink-300">
                     {h.photo_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={h.photo_url} alt="" className="h-full w-full object-cover" />
-                    ) : null}
+                    ) : (
+                      <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+                      </svg>
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">

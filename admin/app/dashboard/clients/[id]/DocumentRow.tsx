@@ -31,6 +31,7 @@ export function DocumentRow({
     storage_path: string;
     folder: string;
     created_at: string;
+    visibility?: string | null;
   };
 }) {
   const toast = useToast();
@@ -56,53 +57,62 @@ export function DocumentRow({
     return json.url as string;
   }
 
+  const fail = (e: any) => toast.show(e?.message || 'Could not open the file.', { variant: 'error' });
+  const audience =
+    doc.visibility === 'firm' ? 'Your team only' : doc.visibility === 'restricted' ? 'Specific people' : null;
+
   return (
-    <li className="rounded-lg border border-ink-200 bg-white p-3 text-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            className="flex items-start gap-2 text-left"
-            onClick={() =>
-              openDocument({ documentId: doc.id }).catch((e) =>
-                toast.show(e?.message || 'Could not open the file.', { variant: 'error' })
-              )
-            }
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden>
+    <li className="py-1">
+      <div className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-ink-50">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          onClick={() => openDocument({ documentId: doc.id }).catch(fail)}
+          title="Open"
+        >
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-100 text-ink-500">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
               <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" strokeLinejoin="round" />
               <path d="M14 3v5h5" strokeLinejoin="round" />
             </svg>
-            <div className="min-w-0">
-              <div className="truncate font-medium text-ink-900 hover:underline">
-                {doc.name}
-              </div>
-              <div className="text-xs text-ink-500">
-                {new Date(doc.created_at).toLocaleDateString()}
-              </div>
-            </div>
-          </button>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="rounded-md px-2 py-1 text-xs font-semibold text-ink-500 hover:bg-ink-100"
-            aria-label="Document options"
-          >
-            ⋯
-          </button>
-        </div>
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium text-ink-900">{doc.name}</span>
+            <span className="block text-xs text-ink-500">
+              {[doc.folder || 'General', new Date(doc.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), audience]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openDocument({ documentId: doc.id, download: true }).catch(fail)}
+          className="hidden rounded-lg px-2 py-1 text-xs font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-900 sm:inline-flex"
+        >
+          Download
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="rounded-lg px-2 py-1 text-ink-500 hover:bg-ink-100 hover:text-ink-900"
+          aria-label="Document options"
+          aria-expanded={open}
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </button>
       </div>
 
       {open && (
-        <div className="mt-3 space-y-2 border-t border-ink-100 pt-3">
-          <label className="block text-xs">
-            <span className="block text-xs font-medium text-ink-500">
-              Folder
-            </span>
+        <div className="mx-2 mb-2 mt-1 space-y-3 rounded-xl border border-ink-200 bg-ink-50/60 p-3">
+          <label className="block">
+            <span className="label">Folder</span>
             <select
-              className="mt-1 w-full rounded-md border border-ink-300 px-2 py-1 text-xs"
+              className="input mt-1 py-1.5"
               value={doc.folder || 'General'}
               disabled={pending}
               onChange={(e) =>
@@ -111,8 +121,7 @@ export function DocumentRow({
                     documentId: doc.id,
                     folder: e.target.value,
                   });
-                  if (!r.ok)
-                    toast.show(r.error || 'Failed', { variant: 'error' });
+                  if (!r.ok) toast.show(r.error || 'Failed', { variant: 'error' });
                   else toast.show('Moved.', { variant: 'success' });
                 })
               }
@@ -123,7 +132,16 @@ export function DocumentRow({
             </select>
           </label>
 
-          <DocSendInline docUrl={docUrl} loadSignedUrl={loadSignedUrl} name={doc.name} />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openDocument({ documentId: doc.id, download: true }).catch(fail)}
+              className="btn-secondary px-3 py-1.5 text-xs sm:hidden"
+            >
+              Download
+            </button>
+            <DocSendInline docUrl={docUrl} loadSignedUrl={loadSignedUrl} name={doc.name} />
+          </div>
 
           <button
             type="button"
@@ -132,12 +150,11 @@ export function DocumentRow({
               if (!confirm('Delete "' + doc.name + '" permanently?')) return;
               start(async () => {
                 const r = await deleteDocumentAction(clientId, doc.id);
-                if (!r.ok)
-                  toast.show(r.error || 'Failed', { variant: 'error' });
+                if (!r.ok) toast.show(r.error || 'Failed', { variant: 'error' });
                 else toast.show('Deleted.', { variant: 'success' });
               });
             }}
-            className="text-xs font-semibold text-rose-600 hover:underline"
+            className="text-xs font-medium text-rose-600 hover:underline"
           >
             Delete document
           </button>
@@ -168,9 +185,9 @@ function DocSendInline({
             const u = await loadSignedUrl();
             if (u) setUrl(u);
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+          className="btn-secondary px-3 py-1.5 text-xs"
         >
-          Send via DocuSign ↗
+          Send via DocuSign
         </button>
       )}
     </div>

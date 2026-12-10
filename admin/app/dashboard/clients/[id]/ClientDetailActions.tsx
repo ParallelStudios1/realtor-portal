@@ -74,15 +74,15 @@ export function ClientDetailActions({
   financials,
   teammates,
   houses,
-  layout = 'tiles',
+  layout: _layout = 'headless',
 }: {
   clientId: string;
   firmId: string;
   searchId: string;
   currentPhase: string;
-  /** 'headless' renders only the dialogs; buttons elsewhere on the page open
-   *  them by dispatching `rp:deal-action` (see DealActionButton). */
-  layout?: 'tiles' | 'headless';
+  /** Renders only the dialogs; buttons on the page open them by dispatching
+   *  `rp:deal-action` (see DealActionButton). Kept for older callers. */
+  layout?: 'headless';
   // The host deal's own side ('buyer' | 'seller' | 'both'). Used to default
   // the co-realtor "Represents" selector to the OPPOSITE side.
   dealKind?: string | null;
@@ -108,7 +108,7 @@ export function ClientDetailActions({
   }
 
   // Let other parts of the workspace (e.g. the seller-deal "Add your listing"
-  // prompt) open the Add house modal by dispatching a window event.
+  // prompt) open the Add home modal by dispatching a window event.
   useEffect(() => {
     const handler = () => setOpen('house');
     window.addEventListener('rp:open-add-house', handler);
@@ -135,168 +135,6 @@ export function ClientDetailActions({
 
   return (
     <>
-      {layout === 'tiles' && (
-      <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white p-4 shadow-soft sm:p-5">
-        <div className="mb-3.5 flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink-900 text-white">
-            <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
-            </svg>
-          </span>
-          <h2 className="text-sm font-bold tracking-tight text-ink-900">
-            Deal actions
-          </h2>
-        </div>
-
-        <div className="space-y-4">
-          <ActionGroup
-            label="Deal Control"
-            hint="Phase, financials, dates, and contract"
-          >
-            <ActionCard
-              tone="indigo"
-              icon={<IconFlag />}
-              title="Update phase"
-              subtitle={phaseLabel(currentPhase, dealKind)}
-              onClick={() => setOpen('phase')}
-            />
-            <ActionCard
-              tone="rose"
-              icon={<IconSparkle />}
-              title="Go under contract"
-              subtitle="Dates + contract + email all"
-              onClick={() => setOpen('under_contract')}
-            />
-            <ActionCard
-              tone="amber"
-              icon={<IconDollar />}
-              title="Financials"
-              subtitle="Price, earnest, commission"
-              onClick={() => setOpen('financials')}
-            />
-            <ActionCard
-              tone="emerald"
-              icon={<IconCalendar />}
-              title="Important date"
-              subtitle="Closing, appraisal, etc."
-              onClick={() => setOpen('date')}
-            />
-            <ActionCard
-              tone="indigo"
-              icon={<IconPlus />}
-              title="New deal"
-              subtitle="Another deal with this client"
-              onClick={() => setOpen('new_deal')}
-            />
-          </ActionGroup>
-
-          <ActionGroup
-            label={dealKind === 'seller' ? 'Listing' : 'Property'}
-            hint={
-              dealKind === 'seller'
-                ? 'The home being sold'
-                : 'Houses and tour scheduling'
-            }
-          >
-            <ActionCard
-              tone="blue"
-              icon={<IconHouse />}
-              title={dealKind === 'seller' ? 'Add listing' : 'Add house'}
-              subtitle={
-                dealKind === 'seller'
-                  ? 'Address, price, photos'
-                  : 'Photo or Zillow link'
-              }
-              onClick={() => setOpen('house')}
-            />
-            {/* Tour requests are the CLIENT touring candidate homes - a buyer
-                thing. A seller's buyer-side showings live in the Listing
-                panel below, so this card would only confuse a listing deal. */}
-            {dealKind !== 'seller' && (
-              <ActionCard
-                tone="slate"
-                icon={<IconRoute />}
-                title="Tour requests"
-                subtitle="Pending tours"
-                href="/dashboard/tours"
-              />
-            )}
-          </ActionGroup>
-
-          <ActionGroup
-            label="People"
-            hint="Co-realtors, attorneys, inspectors, lenders"
-          >
-            <ActionCard
-              tone="emerald"
-              icon={<IconUsers />}
-              title="+ Party"
-              subtitle="Anyone on the deal"
-              onClick={() => setOpen('participant')}
-            />
-            <ActionCard
-              tone="sky"
-              icon={<IconMail />}
-              title="Mass invite"
-              subtitle="Paste many emails at once"
-              onClick={() => setOpen('mass_invite')}
-            />
-            {/* Attorney removed: attorneys are now added via "+ Party" with
-                role=attorney. That path sends them their own magic-link
-                signup that routes them to the attorney dashboard, so a
-                separate "Add attorney" button is redundant. */}
-          </ActionGroup>
-
-          <ActionGroup
-            label="Documents & Signatures"
-            hint="Contracts, disclosures, DocuSign"
-          >
-            <ActionCard
-              tone="violet"
-              icon={<IconDocument />}
-              title="Upload document"
-              subtitle="Drag & drop, PDFs"
-              href={`/dashboard/deals/${searchId}/upload`}
-            />
-            <ActionCard
-              tone="orange"
-              icon={<IconSignature />}
-              title="DocuSign link"
-              subtitle="Paste signing URL"
-              onClick={() => setOpen('docusign')}
-            />
-          </ActionGroup>
-
-          <ActionGroup
-            label="Communication"
-            hint="Messages and alerts to the client"
-          >
-            <ActionCard
-              tone="sky"
-              icon={<IconMessage />}
-              title="Quick message"
-              subtitle="Send to client thread"
-              onClick={() => setOpen('message')}
-            />
-            <ActionCard
-              tone="rose"
-              icon={<IconAlert />}
-              title="Send alert"
-              subtitle="Urgent - pushes notification"
-              onClick={() => setOpen('alert')}
-            />
-            <ActionCard
-              tone="slate"
-              icon={<IconInbox />}
-              title="All messages"
-              subtitle="Open thread list"
-              href="/dashboard/messages"
-            />
-          </ActionGroup>
-        </div>
-      </section>
-      )}
-
       {open === 'phase' && (
         <PhaseModal
           currentPhase={currentPhase}
@@ -316,11 +154,12 @@ export function ClientDetailActions({
       {open === 'house' && (
         <HouseModal
           firmId={firmId}
+          isListing={dealKind === 'seller'}
           onClose={close}
           onSubmit={async (payload) => {
             const r = await addHouseAction(clientId, payload);
             if (!r.ok) return toast.show(r.error || 'Failed', { variant: 'error' });
-            done('House added.');
+            done(dealKind === 'seller' ? 'Listing added.' : 'Home added.');
           }}
         />
       )}
@@ -544,216 +383,6 @@ type Tone =
 // ink, which reads as clean and professional rather than busy.
 const ACCENT_TONES: ReadonlySet<Tone> = new Set(['rose']);
 
-function ActionGroup({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <h3 className="text-[15px] font-semibold text-ink-900">
-          {label}
-        </h3>
-        {hint && (
-          <span className="hidden text-[10px] text-ink-400 sm:inline">
-            {hint}
-          </span>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ActionCard({
-  tone,
-  icon,
-  title,
-  subtitle,
-  onClick,
-  href,
-}: {
-  tone: Tone;
-  icon: React.ReactNode;
-  title: string;
-  subtitle: string;
-  onClick?: () => void;
-  href?: string;
-}) {
-  const accent = ACCENT_TONES.has(tone);
-  const cls =
-    'group relative flex items-center gap-2.5 rounded-lg border bg-white px-2.5 py-2 text-left transition active:scale-[0.99] ' +
-    (accent
-      ? 'border-ink-900 hover:bg-ink-50'
-      : 'border-ink-200 hover:border-ink-300 hover:bg-ink-50/60');
-  const inner = (
-    <>
-      <span
-        className={
-          'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition [&_svg]:h-3.5 [&_svg]:w-3.5 ' +
-          (accent
-            ? 'bg-ink-900 text-white'
-            : 'bg-ink-100 text-ink-700 group-hover:bg-ink-900 group-hover:text-white')
-        }
-      >
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-semibold leading-tight text-ink-900">
-          {title}
-        </div>
-        <div className="line-clamp-1 text-[10px] text-ink-500">{subtitle}</div>
-      </div>
-    </>
-  );
-  if (href)
-    return (
-      <a href={href} className={cls}>
-        {inner}
-      </a>
-    );
-  return (
-    <button type="button" onClick={onClick} className={cls}>
-      {inner}
-    </button>
-  );
-}
-
-function phaseLabel(p: string, kind?: string | null) {
-  return 'Currently: ' + phaseLabelFor(p, kind as any);
-}
-
-// -- icons (inline svg, no extra dependency) -------------------------------
-
-function IconHouse() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 11l9-8 9 8" />
-      <path d="M5 10v10h14V10" />
-      <path d="M9 21v-6h6v6" />
-    </svg>
-  );
-}
-function IconFlag() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 22V4h13l-2 4 2 4H4" />
-    </svg>
-  );
-}
-function IconCalendar() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M16 3v4M8 3v4M3 10h18" />
-    </svg>
-  );
-}
-function IconDollar() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2v20" />
-      <path d="M17 6.5C17 4.6 14.8 3 12 3S7 4.6 7 6.5 9.2 10 12 10s5 1.6 5 3.5S14.8 17 12 17s-5-1.6-5-3.5" />
-    </svg>
-  );
-}
-function IconDocument() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-    </svg>
-  );
-}
-function IconSignature() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 17c4 1 9-5 13-1 2 2 5 0 5 0" />
-      <path d="M3 21h18" />
-    </svg>
-  );
-}
-function IconBriefcase() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="7" width="18" height="13" rx="2" />
-      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    </svg>
-  );
-}
-function IconMessage() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 11a9 9 0 1 1-3.5-7L21 3v8z" />
-      <path d="M8 11h.01M12 11h.01M16 11h.01" />
-    </svg>
-  );
-}
-function IconAlert() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-      <path d="M12 9v4" />
-      <path d="M12 17h.01" />
-    </svg>
-  );
-}
-function IconInbox() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
-      <path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" />
-    </svg>
-  );
-}
-function IconPlus() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-function IconMail() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6" />
-    </svg>
-  );
-}
-function IconSparkle() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
-    </svg>
-  );
-}
-function IconUsers() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-    </svg>
-  );
-}
-function IconRoute() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="6" cy="19" r="3" />
-      <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7H6.5a3.5 3.5 0 0 1 0-7H15" />
-      <circle cx="18" cy="5" r="3" />
-    </svg>
-  );
-}
 
 // -- Modal shell ----------------------------------------------------------
 
@@ -1183,10 +812,13 @@ function PhaseModal({
 
 function HouseModal({
   firmId,
+  isListing = false,
   onClose,
   onSubmit,
 }: {
   firmId: string;
+  /** Seller deal: this is the client's own listing. */
+  isListing?: boolean;
   onClose: () => void;
   onSubmit: (payload: {
     address: string;
@@ -1305,7 +937,7 @@ function HouseModal({
   }
 
   return (
-    <Modal title="Add a house" onClose={onClose}>
+    <Modal title={isListing ? 'Add your listing' : 'Add a home'} onClose={onClose}>
       <div className="space-y-4">
         <Field
           label="FMLS number"
@@ -1467,7 +1099,7 @@ function HouseModal({
           )
         }
       >
-        Add house
+        {isListing ? 'Add listing' : 'Add home'}
       </PrimaryButton>
     </Modal>
   );

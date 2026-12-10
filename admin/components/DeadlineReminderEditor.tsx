@@ -85,6 +85,9 @@ export function DeadlineReminderEditor({
   const toast = useToast();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
+  // Details (acknowledge, reminders, owner, calendar, remove) stay one tap
+  // away so a list of dates reads cleanly.
+  const [expanded, setExpanded] = useState(false);
 
   // Owner options: the current user first ("… (me)"), then teammates. Dedupe
   // by id so we never render self twice if they somehow appear in teammates.
@@ -119,60 +122,74 @@ export function DeadlineReminderEditor({
     });
 
   const link = 'text-xs text-ink-500 transition hover:text-ink-900 disabled:opacity-50';
+  const ownerLabel = ownerOptions.find((o) => o.id === date.owner_user_id)?.label || null;
   return (
     <div className="mt-1.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <StatusPill completed={completed} acked={acked} overdue={overdue} dueSoon={dueSoon} dUntil={dUntil} />
-
-        {!completed && !hideDone && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => run(() => completeImportantDateAction({ dateId: date.id }), 'Marked done.')}
-            className={link}
-          >
-            {pending ? 'Working…' : 'Mark done'}
-          </button>
+        {!expanded && ownerLabel && <span className="truncate text-xs text-ink-500">{ownerLabel.replace(' (me)', '')}</span>}
+        {!expanded && reminders.length > 0 && (
+          <span className="text-xs text-ink-500">
+            {reminders.length} reminder{reminders.length === 1 ? '' : 's'}
+          </span>
         )}
-        {!completed && !acked && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => run(() => acknowledgeImportantDateAction({ dateId: date.id }), 'Acknowledged.')}
-            className={link}
-            title="Stops escalation without marking it done"
-          >
-            Acknowledge
-          </button>
-        )}
-        <button type="button" onClick={() => setOpen((v) => !v)} className={link} aria-expanded={open}>
-          Reminders{reminders.length > 0 ? ` (${reminders.length})` : ''}
+        <button type="button" onClick={() => setExpanded((v) => !v)} className={link} aria-expanded={expanded}>
+          {expanded ? 'Less' : 'More'}
         </button>
-        <label className="inline-flex items-center gap-1 text-xs text-ink-500">
-          <span>Owner</span>
-          <select
-            value={date.owner_user_id || ''}
-            disabled={pending}
-            onChange={(e) =>
-              run(
-                () => setDateOwnerAction({ dateId: date.id, ownerUserId: e.target.value || null }),
-                'Owner updated.'
-              )
-            }
-            className="max-w-[9rem] truncate rounded-md border-0 bg-transparent py-0 pl-0 pr-5 text-xs font-medium text-ink-800 focus:outline-none focus:ring-0 disabled:opacity-50"
-          >
-            <option value="">Unassigned</option>
-            {ownerOptions.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {trailing}
       </div>
 
-      {open && (
+      {expanded && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {!completed && !hideDone && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => completeImportantDateAction({ dateId: date.id }), 'Marked done.')}
+              className={link}
+            >
+              {pending ? 'Working…' : 'Mark done'}
+            </button>
+          )}
+          {!completed && !acked && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => acknowledgeImportantDateAction({ dateId: date.id }), 'Acknowledged.')}
+              className={link}
+              title="Stops escalation without marking it done"
+            >
+              Acknowledge
+            </button>
+          )}
+          <button type="button" onClick={() => setOpen((v) => !v)} className={link} aria-expanded={open}>
+            Reminders{reminders.length > 0 ? ` (${reminders.length})` : ''}
+          </button>
+          <label className="inline-flex items-center gap-1 text-xs text-ink-500">
+            <span>Owner</span>
+            <select
+              value={date.owner_user_id || ''}
+              disabled={pending}
+              onChange={(e) =>
+                run(
+                  () => setDateOwnerAction({ dateId: date.id, ownerUserId: e.target.value || null }),
+                  'Owner updated.'
+                )
+              }
+              className="max-w-[9rem] truncate rounded-md border-0 bg-transparent py-0 pl-0 pr-5 text-xs font-medium text-ink-800 focus:outline-none focus:ring-0 disabled:opacity-50"
+            >
+              <option value="">Unassigned</option>
+              {ownerOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {trailing}
+        </div>
+      )}
+
+      {expanded && open && (
         <RemindersPanel
           dateId={date.id}
           reminders={reminders}
