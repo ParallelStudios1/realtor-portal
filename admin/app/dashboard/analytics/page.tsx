@@ -464,7 +464,7 @@ export default async function AnalyticsPage() {
                     </div>
                     <span
                       className={
-                        'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ' +
+                        'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ' +
                         (d.days > 60
                           ? 'bg-rose-100 text-rose-700'
                           : 'bg-amber-100 text-amber-800')

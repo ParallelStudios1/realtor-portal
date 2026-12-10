@@ -213,7 +213,7 @@ function Section({
                     <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                       <span
                         className={
-                          'rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ' +
+                          'rounded-full px-2.5 py-0.5 text-xs font-medium ' +
                           (overdue ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')
                         }
                       >

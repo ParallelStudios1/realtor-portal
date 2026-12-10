@@ -126,7 +126,7 @@ export function PrivateMessages({
                 </span>
                 <span
                   className={
-                    'block text-[10px] font-medium uppercase tracking-wide ' +
+                    'block text-xs font-medium ' +
                     (isActive ? 'text-white/70' : 'text-ink-400')
                   }
                 >

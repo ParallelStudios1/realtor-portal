@@ -344,11 +344,11 @@ function RoleBadge({ role }: { role: FirmRole }) {
   return (
     <span
       className={
-        'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset ' +
+        'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ' +
         ROLE_COLORS[role]
       }
     >
-      {role.replace(/_/g, ' ')}
+      {role.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())}
     </span>
   );
 }
