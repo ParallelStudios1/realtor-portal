@@ -16,7 +16,9 @@ on:
 jobs:
   smoke:
     name: Smoke (prod URL)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright can't install
+    # browsers on yet ("Playwright does not support chromium on ubuntu26.04").
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:
       run:
@@ -27,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
           cache-dependency-path: admin/package-lock.json
 
