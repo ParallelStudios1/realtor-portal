@@ -285,7 +285,7 @@ export default function ParticipantsScreen() {
                     </View>
 
                     <Text style={[s.label, { color: colors.textSecondary }]}>
-                      CAN SEE
+                      Can see
                     </Text>
                     {PERMS.map((perm) => (
                       <View
@@ -312,7 +312,7 @@ export default function ParticipantsScreen() {
                     ))}
 
                     <Text style={[s.label, { color: colors.textSecondary }]}>
-                      CONTACT INFO
+                      Contact info
                     </Text>
                     <TextInput
                       value={nameDraft}
@@ -401,9 +401,9 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginTop: 14,
     marginBottom: 6,
   },

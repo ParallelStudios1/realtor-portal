@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
-import { ClientNav } from './ClientNav';
+import { ClientNav, ClientTabBar } from './ClientNav';
 import { logoutAction } from '../login/actions';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +42,8 @@ export default async function ClientLayout({ children }: { children: React.React
       </header>
 
       {children}
+
+      <ClientTabBar accentColor={brand} />
     </div>
   );
 }

@@ -83,7 +83,7 @@ export function useSearch(searchId: string | null | undefined) {
       if (!searchId) return null;
       const { data, error } = await supabase
         .from('client_searches')
-        .select('*')
+        .select('*, client:users!client_searches_client_id_fkey ( id, full_name, email )')
         .eq('id', searchId)
         .single();
       if (error) throw error;
@@ -390,5 +390,54 @@ export function useEsignEnvelopes(searchId: string | null | undefined) {
       return (data as any[]) || [];
     },
     enabled: !!searchId,
+  });
+}
+
+/**
+ * Every deal a realtor works: their firm's deals plus deals at other firms
+ * they were added to as a realtor or co-realtor ("guest" deals — e.g. a
+ * realtor on an attorney's deal). Same list the web Deals page shows.
+ */
+export function useRealtorDeals(
+  firmId: string | null | undefined,
+  userId: string | null | undefined,
+  email: string | null | undefined
+) {
+  return useQuery({
+    queryKey: ['realtorDeals', firmId, userId],
+    enabled: !!firmId && !!userId,
+    queryFn: async () => {
+      const own = await supabase
+        .from('client_searches')
+        .select('*, client:users!client_searches_client_id_fkey ( id, full_name, email )')
+        .eq('firm_id', firmId as string)
+        .order('updated_at', { ascending: false });
+      if (own.error) throw own.error;
+      const ownRows = (own.data || []) as any[];
+
+      let guestRows: any[] = [];
+      const ors = [`user_id.eq.${userId}`, email ? `external_email.ilike.${email}` : null]
+        .filter(Boolean)
+        .join(',');
+      const { data: parts } = await supabase
+        .from('deal_participants')
+        .select('search_id, role')
+        .or(ors)
+        .in('role', ['realtor', 'co_realtor']);
+      const ownIds = new Set(ownRows.map((d) => d.id));
+      const ids = Array.from(new Set(((parts || []) as any[]).map((p) => p.search_id))).filter(
+        (id) => id && !ownIds.has(id)
+      );
+      if (ids.length > 0) {
+        const { data: g } = await supabase
+          .from('client_searches')
+          .select('*, client:users!client_searches_client_id_fkey ( id, full_name, email )')
+          .in('id', ids);
+        guestRows = ((g || []) as any[]).map((d) => ({ ...d, isGuest: true }));
+      }
+      return [...ownRows, ...guestRows].sort((a, b) =>
+        String(b.updated_at || '').localeCompare(String(a.updated_at || ''))
+      );
+    },
   });
 }

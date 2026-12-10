@@ -32,8 +32,7 @@ export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, logo
     href === '/client' ? pathname === '/client' : !!pathname?.startsWith(href);
 
   return (
-    <>
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+    <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/client" className="flex min-w-0 items-center gap-3">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -85,9 +84,19 @@ export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, logo
             Sign out
           </button>
         </form>
-      </div>
+    </div>
+  );
+}
 
-      {/* Phone tab bar */}
+/**
+ * Phone tab bar. Rendered outside the sticky header: a backdrop-filter on an
+ * ancestor would trap this fixed bar inside that ancestor's box.
+ */
+export function ClientTabBar({ accentColor }: { accentColor: string }) {
+  const pathname = usePathname();
+  const isActive = (href: string) =>
+    href === '/client' ? pathname === '/client' : !!pathname?.startsWith(href);
+  return (
       <nav
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 backdrop-blur md:hidden"
@@ -122,6 +131,5 @@ export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, logo
           })}
         </div>
       </nav>
-    </>
   );
 }

@@ -204,6 +204,7 @@ export default function PhaseScreen() {
       // Refresh everything the deal + client home screens read.
       queryClient.invalidateQueries({ queryKey: ['search', searchId] });
       queryClient.invalidateQueries({ queryKey: ['clientSearches'] });
+      queryClient.invalidateQueries({ queryKey: ['realtorDeals'] });
       queryClient.invalidateQueries({ queryKey: ['activities', searchId] });
       queryClient.invalidateQueries({ queryKey: ['houses', searchId] });
 
@@ -243,7 +244,7 @@ export default function PhaseScreen() {
           </Text>
 
           <Text style={[styles.label, { color: colors.textSecondary }]}>
-            TARGET PHASE
+            New phase
           </Text>
           <View style={styles.pillGrid}>
             {PHASE_OPTIONS.map((p) => {
@@ -289,7 +290,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 24 }]}
               >
-                OFFER AMOUNT
+                Offer amount
               </Text>
               <TextInput
                 value={offerAmount}
@@ -310,7 +311,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}
               >
-                HOUSE THE OFFER IS ON
+                Home the offer is on
               </Text>
               {housesLoading ? (
                 <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
@@ -377,7 +378,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 24 }]}
               >
-                COUNTER-OFFER AMOUNT
+                Counter-offer amount
               </Text>
               <TextInput
                 value={counterAmount}
@@ -403,7 +404,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 24 }]}
               >
-                CLOSING DATE
+                Closing date
               </Text>
               <Pressable
                 onPress={() => setShowDatePicker(true)}
@@ -438,7 +439,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}
               >
-                CLOSING AMOUNT
+                Closing amount
               </Text>
               <TextInput
                 value={closingAmount}
@@ -464,7 +465,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 24 }]}
               >
-                FINAL CLOSING AMOUNT
+                Final closing amount
               </Text>
               <TextInput
                 value={closingAmount}
@@ -495,7 +496,7 @@ export default function PhaseScreen() {
               <Text
                 style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}
               >
-                CONGRATS MESSAGE (OPTIONAL)
+                Congrats message (optional)
               </Text>
               <TextInput
                 value={closedMessage}
@@ -550,9 +551,9 @@ const styles = StyleSheet.create({
   container: { padding: 16 },
   intro: { fontSize: 13, lineHeight: 18, marginBottom: 20 },
   label: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginBottom: 8,
   },
   hint: { fontSize: 12, marginTop: 8 },

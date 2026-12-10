@@ -210,7 +210,7 @@ export default function ShowingsScreen() {
             {!editing && (houses ?? []).length > 0 && (
               <>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  PROPERTY
+                  Home
                 </Text>
                 <View style={s.chipRow}>
                   {(houses ?? []).map((h: any) => (
@@ -250,7 +250,7 @@ export default function ShowingsScreen() {
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  DATE (YYYY-MM-DD)
+                  Date (YYYY-MM-DD)
                 </Text>
                 <TextInput
                   value={dateStr}
@@ -266,7 +266,7 @@ export default function ShowingsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  TIME (24H HH:MM)
+                  Time (24-hour, HH:MM)
                 </Text>
                 <TextInput
                   value={timeStr}
@@ -285,7 +285,7 @@ export default function ShowingsScreen() {
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  DURATION (MIN)
+                  Length (minutes)
                 </Text>
                 <TextInput
                   value={duration}
@@ -301,7 +301,7 @@ export default function ShowingsScreen() {
               </View>
               <View style={{ flex: 2 }}>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  LOCATION (OPTIONAL)
+                  Location (optional)
                 </Text>
                 <TextInput
                   value={location}
@@ -317,7 +317,7 @@ export default function ShowingsScreen() {
             </View>
 
             <Text style={[s.label, { color: colors.textSecondary }]}>
-              NOTES (OPTIONAL)
+              Notes (optional)
             </Text>
             <TextInput
               value={notes}
@@ -538,9 +538,9 @@ const s = StyleSheet.create({
   },
   formTitle: { fontSize: 15, fontWeight: '700', marginBottom: 8 },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginTop: 10,
     marginBottom: 4,
   },

@@ -84,7 +84,7 @@ export default function SendAlertScreen() {
         </View>
 
         <Text style={[styles.label, { color: colors.textSecondary }]}>
-          MESSAGE
+          Message
         </Text>
         <TextInput
           value={message}
@@ -144,9 +144,9 @@ const styles = StyleSheet.create({
   },
   bannerText: { fontSize: 12, color: '#7F1D1D', flex: 1, lineHeight: 16 },
   label: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginBottom: 6,
   },
   input: {

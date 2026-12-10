@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingHorizontal: 4,
   },
-  sectionHeaderText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
+  sectionHeaderText: { fontSize: 13, fontWeight: '600', letterSpacing: 0 },
   card: {
     borderWidth: 1,
     borderRadius: 12,

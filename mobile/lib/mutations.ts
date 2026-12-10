@@ -236,6 +236,7 @@ export function useUpdatePhase() {
     onSettled: (_data, _err, variables) => {
       queryClient.invalidateQueries({ queryKey: ['search', variables.searchId] });
       queryClient.invalidateQueries({ queryKey: ['clientSearches'] });
+      queryClient.invalidateQueries({ queryKey: ['realtorDeals'] });
     },
   });
 }

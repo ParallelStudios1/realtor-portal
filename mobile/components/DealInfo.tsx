@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, Linking, Platform } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { formatPrice } from '@/lib/format';
+import { Card, Pill } from '@/components/ui';
 
 /**
  * Read-only deal-info blocks shown to EVERY party on both the realtor and
@@ -22,10 +23,13 @@ export function FinancialsCard({
   search,
   colors,
   flush = false,
+  headerRight,
 }: {
   search: any;
   colors: any;
   flush?: boolean;
+  /** e.g. an Edit button on the realtor's screen. */
+  headerRight?: React.ReactNode;
 }) {
   const rows: { label: string; value: string }[] = [];
   const push = (label: string, v: string | null) => {
@@ -49,19 +53,11 @@ export function FinancialsCard({
       }),
     });
 
-  if (rows.length === 0 && !search?.contract_url) return null;
+  if (rows.length === 0 && !search?.contract_url && !headerRight) return null;
 
   return (
-    <View style={[styles.section, flush && styles.sectionFlush]}>
-      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-        FINANCIALS
-      </Text>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
+    <Card title="Numbers" style={flush ? styles.flushCard : undefined} right={headerRight}>
+      <View>
         {rows.length === 0 ? (
           <Text style={[styles.empty, { color: colors.textSecondary }]}>
             No financial terms entered yet.
@@ -83,13 +79,13 @@ export function FinancialsCard({
             onPress={() => Linking.openURL(search.contract_url)}
             style={{ paddingTop: 10 }}
           >
-            <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>
-              View contract →
+            <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14, textDecorationLine: 'underline' }}>
+              View the contract
             </Text>
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -104,33 +100,20 @@ export function OffersCard({
 }) {
   if (!offers || offers.length === 0) return null;
   return (
-    <View style={[styles.section, flush && styles.sectionFlush]}>
-      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-        OFFERS RECEIVED ({offers.length})
-      </Text>
-      {offers.map((o) => (
+    <Card title="Offers received" count={offers.length} style={flush ? styles.flushCard : undefined}>
+      {offers.map((o, i) => (
         <View
           key={o.id}
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              marginBottom: 8,
-            },
-          ]}
+          style={[styles.item, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
         >
           <View style={styles.offerHead}>
             <Text style={[styles.offerAmount, { color: colors.text }]}>
               {money(o.amount) || 'Offer'}
             </Text>
-            <View
-              style={[styles.statusPill, { borderColor: colors.primary }]}
-            >
-              <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>
-                {String(o.status || 'received').toUpperCase()}
-              </Text>
-            </View>
+            <Pill
+              label={String(o.status || 'received').replace(/_/g, ' ').replace(/^\w/, (c: string) => c.toUpperCase())}
+              tone={o.status === 'accepted' ? 'green' : o.status === 'rejected' ? 'red' : o.status === 'countered' ? 'amber' : 'blue'}
+            />
           </View>
           <Text style={[styles.offerMeta, { color: colors.textSecondary }]}>
             {[
@@ -152,7 +135,7 @@ export function OffersCard({
           ) : null}
         </View>
       ))}
-    </View>
+    </Card>
   );
 }
 
@@ -160,18 +143,23 @@ export function SigningLinksCard({
   envelopes,
   colors,
   flush = false,
+  headerRight,
+  emptyText,
 }: {
   envelopes: any[];
   colors: any;
   flush?: boolean;
+  headerRight?: React.ReactNode;
+  /** Shown (instead of hiding the card) when there are no links yet. */
+  emptyText?: string;
 }) {
-  if (!envelopes || envelopes.length === 0) return null;
+  if ((!envelopes || envelopes.length === 0) && !emptyText) return null;
   return (
-    <View style={[styles.section, flush && styles.sectionFlush]}>
-      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-        SIGNING LINKS ({envelopes.length})
-      </Text>
-      {envelopes.map((env) => {
+    <Card title="Signatures" count={envelopes?.length || 0} style={flush ? styles.flushCard : undefined} right={headerRight}>
+      {(!envelopes || envelopes.length === 0) && emptyText ? (
+        <Text style={[styles.empty, { color: colors.textSecondary }]}>{emptyText}</Text>
+      ) : null}
+      {(envelopes || []).map((env, i) => {
         const rec: any = env.recipients;
         const label =
           (Array.isArray(rec) ? rec.find((r: any) => r?.label)?.label : rec?.label) ||
@@ -186,40 +174,16 @@ export function SigningLinksCard({
         return (
           <View
             key={env.id}
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                marginBottom: 8,
-              },
-            ]}
+            style={[styles.item, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
           >
             <View style={styles.offerHead}>
               <Text
-                style={[styles.offerAmount, { color: colors.text, fontSize: 14 }]}
+                style={[styles.offerAmount, { color: colors.text, fontSize: 15, fontWeight: '600' }]}
                 numberOfLines={1}
               >
                 {label}
               </Text>
-              <View
-                style={[
-                  styles.statusPill,
-                  {
-                    borderColor: signed ? colors.success : colors.warning,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: signed ? colors.success : colors.warning,
-                    fontSize: 11,
-                    fontWeight: '700',
-                  }}
-                >
-                  {signed ? 'SIGNED' : 'AWAITING'}
-                </Text>
-              </View>
+              <Pill label={signed ? 'Signed' : 'Awaiting signature'} tone={signed ? 'green' : 'amber'} />
             </View>
             {signers.length > 0 ? (
               <Text style={[styles.offerMeta, { color: colors.textSecondary }]}>
@@ -234,15 +198,15 @@ export function SigningLinksCard({
                 onPress={() => Linking.openURL(env.envelope_url)}
                 style={{ paddingTop: 8 }}
               >
-                <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>
-                  Open to sign →
+                <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14, textDecorationLine: 'underline' }}>
+                  Open to sign
                 </Text>
               </Pressable>
             ) : null}
           </View>
         );
       })}
-    </View>
+    </Card>
   );
 }
 
@@ -300,11 +264,10 @@ export function TourRequestsCard({
         key={t.id}
         onPress={() => setExpanded(open ? null : t.id)}
         style={[
-          styles.card,
+          styles.tourItem,
           {
-            backgroundColor: colors.surface,
-            borderColor: open ? colors.primary : colors.border,
-            marginBottom: 8,
+            backgroundColor: open ? colors.background : colors.surface,
+            borderColor: colors.border,
           },
         ]}
       >
@@ -318,15 +281,12 @@ export function TourRequestsCard({
             {t.house?.address || 'Tour request'}
           </Text>
           {isPending ? (
-            <View style={[styles.statusPill, { borderColor: colors.warning }]}>
-              <Text style={{ color: colors.warning, fontSize: 10, fontWeight: '700' }}>
-                PENDING
-              </Text>
-            </View>
+            <Pill label="Pending" tone="amber" />
           ) : (
-            <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
-              {String(t.status).toUpperCase()}
-            </Text>
+            <Pill
+              label={String(t.status).replace(/^\w/, (c: string) => c.toUpperCase())}
+              tone={t.status === 'confirmed' ? 'green' : t.status === 'declined' || t.status === 'cancelled' ? 'red' : 'neutral'}
+            />
           )}
         </View>
         <Text style={[styles.offerMeta, { color: colors.textSecondary }]}>
@@ -419,13 +379,15 @@ export function TourRequestsCard({
   };
 
   return (
-    <View style={[styles.section, flush && styles.sectionFlush]}>
-      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-        TOUR REQUESTS{pending.length ? ` · ${pending.length} pending` : ''}
-      </Text>
+    <Card
+      title="Tour requests"
+      count={tours.length}
+      description={pending.length ? `${pending.length} waiting for you` : undefined}
+      style={flush ? styles.flushCard : undefined}
+    >
       {pending.map((t) => renderTour(t, true))}
       {others.map((t) => renderTour(t, false))}
-    </View>
+    </Card>
   );
 }
 
@@ -433,27 +395,30 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 16, paddingTop: 16 },
   sectionFlush: { paddingHorizontal: 0 },
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginBottom: 8,
   },
   card: { borderRadius: 14, borderWidth: 1, padding: 14 },
+  flushCard: { marginHorizontal: 0 },
+  item: { paddingVertical: 10 },
+  tourItem: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 12, marginBottom: 8 },
   empty: { fontSize: 13 },
   finRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 4,
   },
-  finLabel: { fontSize: 13 },
-  finValue: { fontSize: 13, fontWeight: '700' },
+  finLabel: { fontSize: 14 },
+  finValue: { fontSize: 14, fontWeight: '600' },
   offerHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  offerAmount: { fontSize: 16, fontWeight: '800', flex: 1 },
+  offerAmount: { fontSize: 16, fontWeight: '700', flex: 1 },
   statusPill: {
     borderWidth: 1,
     borderRadius: 999,
@@ -463,7 +428,7 @@ const styles = StyleSheet.create({
   offerMeta: { fontSize: 12, marginTop: 4 },
   offerNotes: { fontSize: 13, marginTop: 6, fontStyle: 'italic' },
   tourHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tourAddr: { fontSize: 14, fontWeight: '700', flex: 1 },
+  tourAddr: { fontSize: 15, fontWeight: '600', flex: 1 },
   tapHint: { fontSize: 11, marginTop: 6 },
   tourActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   tourBtn: {

@@ -292,6 +292,6 @@ const s = StyleSheet.create({
   rolePill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   primaryBtn: { paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
   primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, marginTop: 22, marginBottom: 8 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', letterSpacing: 0, marginTop: 22, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8 },
 });

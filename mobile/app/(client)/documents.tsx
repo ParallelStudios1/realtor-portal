@@ -8,11 +8,10 @@ import {
   ActivityIndicator,
   SafeAreaView,
 } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { useClientSearches, useDocuments } from '@/lib/queries';
-import { supabase } from '@/lib/supabase';
+import { openDealDocument } from '@/lib/documents';
 import type { Document } from '@/lib/database.types';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
@@ -44,32 +43,10 @@ export default function ClientDocumentsScreen() {
 
   const [openingId, setOpeningId] = useState<string | null>(null);
 
-  const apiBase =
-    (process.env.EXPO_PUBLIC_API_URL as string | undefined) ||
-    'https://realtorportal.parallelstudios.co';
-
   const openDocument = async (doc: Document) => {
     setOpeningId(doc.id);
     try {
-      const { data: sess } = await supabase.auth.getSession();
-      const token = sess.session?.access_token;
-      if (!token) throw new Error('Not signed in.');
-
-      const res = await fetch(`${apiBase}/api/documents/sign-url`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ storage_path: doc.storage_path }),
-      });
-
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json?.url) {
-        throw new Error(json?.error || `Request failed (${res.status})`);
-      }
-
-      await WebBrowser.openBrowserAsync(json.url as string);
+      await openDealDocument({ id: doc.id, storage_path: doc.storage_path });
     } catch (e: any) {
       toast.show(humanError(e), { variant: 'error' });
     } finally {

@@ -16,6 +16,7 @@ export default function ClientLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarStyle: {
+          backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.border,
           paddingBottom: 4,
@@ -23,12 +24,11 @@ export default function ClientLayout() {
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         headerShown: true,
-        headerStyle: {
-          backgroundColor: colors.background,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-        },
-        headerTitleStyle: { color: colors.text, fontWeight: '700' },
+        headerStyle: { backgroundColor: colors.surface },
+        headerShadowVisible: false,
+        headerTitleStyle: { color: colors.text, fontWeight: '600' },
+        headerTintColor: colors.text,
+        sceneStyle: { backgroundColor: colors.background },
       }}
     >
       <Tabs.Screen
@@ -43,7 +43,7 @@ export default function ClientLayout() {
       <Tabs.Screen
         name="houses"
         options={{
-          title: 'Houses',
+          title: 'Homes',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="business" size={size} color={color} />
           ),
@@ -61,7 +61,7 @@ export default function ClientLayout() {
       <Tabs.Screen
         name="documents"
         options={{
-          title: 'Docs',
+          title: 'Documents',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="document-text" size={size} color={color} />
           ),

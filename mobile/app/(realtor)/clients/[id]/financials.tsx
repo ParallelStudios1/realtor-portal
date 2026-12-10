@@ -231,11 +231,10 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 17, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 10 },
   label: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
+        marginBottom: 4,
   },
   input: {
     borderWidth: StyleSheet.hairlineWidth,

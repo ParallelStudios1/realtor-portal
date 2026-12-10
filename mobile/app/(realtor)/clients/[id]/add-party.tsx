@@ -19,6 +19,7 @@ import { supabase } from '@/lib/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
+import { defaultPartyPermissions } from '@/lib/partyPermissions';
 
 /**
  * Mobile "Add party to deal" screen. Mirrors the web AddPartyModal:
@@ -42,6 +43,8 @@ type PartyRole =
   | 'attorney'
   | 'inspector'
   | 'lender'
+  | 'appraiser'
+  | 'title_agent'
   | 'mortgage_broker'
   | 'other';
 
@@ -57,6 +60,8 @@ const PARTY_ROLES: { id: PartyRole; label: string; hint: string }[] = [
   { id: 'attorney', label: 'Attorney', hint: 'Closing or transactional attorney.' },
   { id: 'inspector', label: 'Inspector', hint: 'Home / pest / septic inspector.' },
   { id: 'lender', label: 'Lender', hint: 'Loan officer at the bank.' },
+  { id: 'appraiser', label: 'Appraiser', hint: 'Values the home for the lender.' },
+  { id: 'title_agent', label: 'Title agent', hint: 'Title search, insurance and closing.' },
   {
     id: 'mortgage_broker',
     label: 'Mortgage broker',
@@ -75,10 +80,20 @@ export default function AddPartyScreen() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [docs, setDocs] = useState(true);
-  const [fin, setFin] = useState(false);
-  const [msgs, setMsgs] = useState(false);
-  const [dates, setDates] = useState(true);
+  // What this party can see starts from the same role defaults as the web
+  // (a co-realtor or attorney sees everything, an inspector only dates...).
+  const initial = defaultPartyPermissions('co_realtor');
+  const [docs, setDocs] = useState(initial.can_view_documents);
+  const [fin, setFin] = useState(initial.can_view_financials);
+  const [msgs, setMsgs] = useState(initial.can_view_messages);
+  const [dates, setDates] = useState(initial.can_view_dates);
+  useEffect(() => {
+    const d = defaultPartyPermissions(role);
+    setDocs(d.can_view_documents);
+    setFin(d.can_view_financials);
+    setMsgs(d.can_view_messages);
+    setDates(d.can_view_dates);
+  }, [role]);
   const [submitting, setSubmitting] = useState(false);
   // Whether the user has typed anything yet — so auto-fill never clobbers input.
   const [touched, setTouched] = useState(false);
@@ -182,7 +197,7 @@ export default function AddPartyScreen() {
       >
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <Text style={[styles.label, { color: colors.textSecondary }]}>
-            ROLE
+            Role
           </Text>
           <View style={styles.roleGrid}>
             {PARTY_ROLES.map((r) => (
@@ -216,7 +231,7 @@ export default function AddPartyScreen() {
           </Text>
 
           <Text style={[styles.label, { color: colors.textSecondary, marginTop: 22 }]}>
-            NAME
+            Name
           </Text>
           <TextInput
             value={name}
@@ -230,7 +245,7 @@ export default function AddPartyScreen() {
           />
 
           <Text style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}>
-            PHONE (TEXT INVITE)
+            Phone (text invite)
           </Text>
           <TextInput
             value={phone}
@@ -246,7 +261,7 @@ export default function AddPartyScreen() {
           </Text>
 
           <Text style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}>
-            EMAIL (OPTIONAL)
+            Email (optional)
           </Text>
           <TextInput
             value={email}
@@ -268,7 +283,7 @@ export default function AddPartyScreen() {
 
           <View style={[styles.fieldset, { borderColor: colors.border, backgroundColor: colors.surface }]}>
             <Text style={[styles.fieldsetLabel, { color: colors.textSecondary }]}>
-              WHAT THIS PARTY CAN SEE
+              What this party can see
             </Text>
             <ToggleRow label="Important dates" value={dates} onValueChange={setDates} colors={colors} />
             <ToggleRow label="Documents" value={docs} onValueChange={setDocs} colors={colors} />
@@ -330,9 +345,9 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: '700' },
   container: { padding: 16 },
   label: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginBottom: 8,
   },
   hint: { fontSize: 12, marginTop: 6 },
@@ -357,9 +372,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   fieldsetLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginBottom: 8,
   },
   toggleRow: {

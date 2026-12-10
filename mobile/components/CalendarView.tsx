@@ -29,10 +29,13 @@ export function CalendarView({
   events,
   colors,
   flush = false,
+  bare = false,
 }: {
   events: CalEvent[];
   colors: any;
   flush?: boolean;
+  /** No border or outer spacing — when it sits inside a card. */
+  bare?: boolean;
 }) {
   const today = new Date();
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
@@ -62,7 +65,13 @@ export function CalendarView({
   const todayStr = ymd(today);
 
   return (
-    <View style={[styles.wrap, flush && { marginHorizontal: 0 }, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+    <View
+      style={
+        bare
+          ? undefined
+          : [styles.wrap, flush && { marginHorizontal: 0 }, { borderColor: colors.border, backgroundColor: colors.surface }]
+      }
+    >
       <View style={styles.header}>
         <Pressable
           hitSlop={10}
@@ -109,7 +118,7 @@ export function CalendarView({
                   style={{
                     color: isSel ? '#fff' : colors.text,
                     fontSize: 13,
-                    fontWeight: isToday || has ? '700' : '400',
+                    fontWeight: isToday || has ? '600' : '400',
                   }}
                 >
                   {d}
@@ -156,7 +165,7 @@ export function CalendarView({
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginHorizontal: 16, marginTop: 16, borderWidth: 1, borderRadius: 14, padding: 12 },
+  wrap: { marginHorizontal: 16, marginTop: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, padding: 12 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,9 +173,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginBottom: 8,
   },
-  monthLabel: { fontSize: 15, fontWeight: '800' },
+  monthLabel: { fontSize: 15, fontWeight: '600' },
   weekRow: { flexDirection: 'row' },
-  weekday: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '700' },
+  weekday: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '500' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
   dayDot: {
@@ -178,6 +187,6 @@ const styles = StyleSheet.create({
   },
   evtDot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
   evtDotEmpty: { width: 5, height: 5, marginTop: 2 },
-  eventsBox: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, gap: 6 },
+  eventsBox: { marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 6 },
   evtRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

@@ -78,7 +78,7 @@ export function AgreedHomeCard({
       <View style={styles.headerRow}>
         <Ionicons name="home" size={16} color={colors.success} />
         <Text style={[styles.label, { color: colors.success }]}>
-          {isSeller ? 'YOUR LISTING' : 'AGREED HOME'}
+          {isSeller ? 'Your listing' : 'Agreed home'}
         </Text>
       </View>
       <Text style={[styles.address, { color: colors.text }]} numberOfLines={2}>
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  label: { fontSize: 13, fontWeight: '600', letterSpacing: 0 },
   address: { fontSize: 16, fontWeight: '700', marginTop: 8 },
   price: { fontSize: 14, marginTop: 2, fontWeight: '600' },
   meta: { fontSize: 12, marginTop: 8 },

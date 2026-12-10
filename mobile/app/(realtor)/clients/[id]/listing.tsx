@@ -290,7 +290,7 @@ export default function ListingScreen() {
             marginBottom: 8,
           }}
         >
-          <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', letterSpacing: 0 }}>
             OFFERS RECEIVED ({(offers ?? []).length})
           </Text>
           <Pressable onPress={() => setAdding((v) => !v)} hitSlop={8}>
@@ -513,9 +513,9 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginTop: 12,
     marginBottom: 4,
   },

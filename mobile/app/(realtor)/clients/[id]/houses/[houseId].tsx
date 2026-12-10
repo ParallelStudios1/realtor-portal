@@ -359,10 +359,9 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   confirmTitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontSize: 13,
+    fontWeight: '600',
+        letterSpacing: 0,
     color: '#B45309',
   },
   confirmBody: { marginTop: 4, fontSize: 14, color: '#92400E', lineHeight: 20 },

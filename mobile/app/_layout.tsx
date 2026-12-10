@@ -177,8 +177,8 @@ function ConfigErrorScreen({ error }: { error: string }) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: '#FCA5A5', fontSize: 14, fontWeight: '700', letterSpacing: 1 }}>
-        BUILD CONFIGURATION ERROR
+      <Text style={{ color: '#FCA5A5', fontSize: 14, fontWeight: '600', letterSpacing: 0 }}>
+        Build configuration error
       </Text>
       <Text style={{ color: 'white', fontSize: 24, fontWeight: '700', marginTop: 8 }}>
         The app can't talk to its backend.

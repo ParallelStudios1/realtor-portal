@@ -78,6 +78,7 @@ export default function InviteClientScreen() {
       }
       // Refresh the realtor's lists
       queryClient.invalidateQueries({ queryKey: ['clientSearches'] });
+      queryClient.invalidateQueries({ queryKey: ['realtorDeals'] });
       queryClient.invalidateQueries({ queryKey: ['realtor-threads'] });
       queryClient.invalidateQueries({ queryKey: ['realtor-home-stats'] });
       toast.show(`Invite sent to ${fullName}.`, { variant: 'success' });

@@ -146,6 +146,7 @@ export default function UnderContractScreen() {
       });
       queryClient.invalidateQueries({ queryKey: ['activities', searchId] });
       queryClient.invalidateQueries({ queryKey: ['clientSearches'] });
+      queryClient.invalidateQueries({ queryKey: ['realtorDeals'] });
 
       toast.show('Marked under contract.', { variant: 'success' });
       router.back();
@@ -183,7 +184,7 @@ export default function UnderContractScreen() {
           </Text>
 
           <Text style={[styles.label, { color: colors.textSecondary }]}>
-            HOUSE GOING UNDER CONTRACT
+            Home going under contract
           </Text>
           {housesLoading ? (
             <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
@@ -241,7 +242,7 @@ export default function UnderContractScreen() {
           <Text
             style={[styles.label, { color: colors.textSecondary, marginTop: 24 }]}
           >
-            SELLER (OPTIONAL)
+            Seller (optional)
           </Text>
           <Field
             placeholder="Seller name"
@@ -262,7 +263,7 @@ export default function UnderContractScreen() {
           <Text
             style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}
           >
-            LISTING AGENT (OPTIONAL)
+            Listing agent (optional)
           </Text>
           <Field
             placeholder="Listing agent name"
@@ -361,9 +362,9 @@ const styles = StyleSheet.create({
   container: { padding: 16 },
   intro: { fontSize: 13, lineHeight: 18, marginBottom: 20 },
   label: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginBottom: 8,
   },
   hint: { fontSize: 12, marginTop: 8 },

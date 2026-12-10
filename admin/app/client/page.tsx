@@ -615,37 +615,56 @@ function countdownLabel(d: Date): string {
 
 function humanizeAction(action: string): string {
   switch (action) {
+    case 'deal_created':
+      return 'started your deal';
     case 'phase_change':
+    case 'phase_changed':
       return 'moved your deal to';
     case 'house_added':
-      return 'added a house -';
+      return 'added a home:';
+    case 'house_agreed':
+      return 'confirmed the home:';
     case 'tour_confirmed':
-      return 'confirmed a tour for';
+      return 'confirmed a tour of';
     case 'tour_declined':
-      return 'declined a tour for';
+      return 'declined a tour of';
     case 'tour_requested':
-      return 'requested a tour for';
+      return 'requested a tour of';
     case 'document_uploaded':
-      return 'uploaded a document -';
+    case 'uploaded':
+      return 'shared';
     case 'important_date_added':
-      return 'added an important date -';
+      return 'added a date:';
+    case 'deadline_completed':
+      return 'marked done:';
+    case 'deadline_reopened':
+      return 'reopened:';
+    case 'buyer_added':
+      return 'added buyer';
+    case 'seller_added':
+      return 'added seller';
+    case 'participant_updated':
+      return 'updated';
     case 'alert':
-      return 'sent an alert -';
+      return 'sent an alert:';
     case 'attorney_added':
-      return 'added an attorney -';
+      return 'added attorney';
     case 'co_realtor_added':
-      return 'added a co-realtor -';
+      return 'added co-realtor';
     case 'docusign_linked':
-      return 'linked a DocuSign envelope';
+      return 'added a document to sign';
     case 'message':
       return 'sent a message';
+    case 'deal_fell_through':
+      return 'reopened the deal after it fell through';
     default:
       return action.replace(/_/g, ' ');
   }
 }
 
 function prettyTarget(action: string, target: string, kind?: string | null) {
-  if (action === 'phase_change') {
+  if (action === 'deal_created' || action === 'deal_fell_through' || action === 'docusign_linked' || action === 'message') return '';
+  if (action === 'phase_change' || action === 'phase_changed') {
     // Kind-aware: a seller reads "moved your deal to Active · Listed",
     // not the internal "Awaiting offer".
     return phaseLabelFor(target, kind as any);

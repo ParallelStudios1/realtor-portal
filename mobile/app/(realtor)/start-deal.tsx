@@ -17,6 +17,7 @@ import { useTheme } from '@/lib/theme';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
 import { apiFetch } from '@/lib/api';
+import { useQueryClient } from '@tanstack/react-query';
 
 /**
  * Attorney deal intake — native twin of the web's /attorney/new.
@@ -29,6 +30,7 @@ import { apiFetch } from '@/lib/api';
 export default function StartDealScreen() {
   const { colors } = useTheme();
   const toast = useToast();
+  const queryClient = useQueryClient();
 
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'buyer' | 'seller'>('buyer');
@@ -74,6 +76,8 @@ export default function StartDealScreen() {
       toast.show('Deal created — invites are on their way.', {
         variant: 'success',
       });
+      queryClient.invalidateQueries({ queryKey: ['realtorDeals'] });
+      queryClient.invalidateQueries({ queryKey: ['clientSearches'] });
       router.replace(`/(realtor)/clients/${res.deal_id}` as any);
     } catch (e: any) {
       toast.show(humanError(e), { variant: 'error' });

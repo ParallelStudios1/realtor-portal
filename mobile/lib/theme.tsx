@@ -24,17 +24,20 @@ type ThemeContextType = {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+// Same ink palette as the web app (Tailwind slate): light gray screens,
+// white cards with a hairline border, near-black text. The firm's brand
+// color replaces `primary` when one is set.
 const defaultColors = {
-  primary: '#1F6FEB',
-  secondary: '#0B1F3A',
-  background: '#FFFFFF',
-  surface: '#F5F5F5',
-  text: '#000000',
-  textSecondary: '#666666',
-  border: '#E0E0E0',
-  error: '#FF3B30',
-  success: '#34C759',
-  warning: '#FF9500',
+  primary: '#0F172A',
+  secondary: '#334155',
+  background: '#F8FAFC',
+  surface: '#FFFFFF',
+  text: '#0F172A',
+  textSecondary: '#64748B',
+  border: '#E2E8F0',
+  error: '#E11D48',
+  success: '#059669',
+  warning: '#D97706',
 };
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

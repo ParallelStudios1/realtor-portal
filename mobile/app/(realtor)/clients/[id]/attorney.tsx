@@ -180,11 +180,10 @@ const s = StyleSheet.create({
   },
   bannerText: { fontSize: 12, color: '#1E3A8A', flex: 1, lineHeight: 16 },
   label: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
+        marginBottom: 4,
   },
   input: {
     borderWidth: StyleSheet.hairlineWidth,

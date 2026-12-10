@@ -33,10 +33,12 @@ import {
   TourRequestsCard,
 } from '@/components/DealInfo';
 import { CalendarView, type CalEvent } from '@/components/CalendarView';
+import { describeActivity } from '@/components/ActivityRow';
 import { supabase } from '@/lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import {
   DEAL_PHASES,
+  phaseLabelFor,
   phaseLabelShortFor,
   nextStepHintFor,
 } from '@/lib/dealKind';
@@ -370,9 +372,8 @@ export default function ClientHomeScreen() {
               </Text>
               {activeSearch && (
                 <Text style={s.heroSub}>
-                  Phase:{' '}
-                  <Text style={{ fontWeight: '700' }}>
-                    {String(activeSearch.phase).replace(/_/g, ' ')}
+                  <Text style={{ fontWeight: '600' }}>
+                    {phaseLabelFor(activeSearch.phase as any, (activeSearch as any).kind ?? null)}
                   </Text>
                 </Text>
               )}
@@ -405,7 +406,7 @@ export default function ClientHomeScreen() {
           <View style={{ padding: 16, gap: 12 }}>
             {/* Phase stepper */}
             <Card colors={colors}>
-              <Label colors={colors}>DEAL PROGRESS</Label>
+              <Label colors={colors}>Your progress</Label>
               <View style={s.stepperRow}>
                 {PHASES.map((p, i) => {
                   const done = phaseIdx >= 0 && i <= phaseIdx;
@@ -492,93 +493,20 @@ export default function ClientHomeScreen() {
               />
             ) : null}
 
-            {/* Deal milestones - surfaces whatever the realtor stamped on
-                the deal as they moved through phases. Shows up only when
-                there's something worth showing so an early-stage deal
-                doesn't waste space. */}
-            {(((activeSearch as any).offer_amount &&
-              (activeSearch as any).offer_amount > 0) ||
-              ((activeSearch as any).counter_offer_amount &&
-                (activeSearch as any).counter_offer_amount > 0) ||
-              (activeSearch as any).agreed_price ||
-              (activeSearch as any).closing_date ||
-              (activeSearch as any).closed_message) && (
+            {/* The realtor's closing note (numbers live in the Numbers card). */}
+            {(activeSearch as any).closed_message ? (
               <Card colors={colors}>
-                <Label colors={colors}>DEAL MILESTONES</Label>
-                <View style={{ gap: 8, marginTop: 4 }}>
-                  {(activeSearch as any).offer_amount ? (
-                    <MilestoneRow
-                      colors={colors}
-                      label="Offer made"
-                      value={
-                        '$' +
-                        Number(
-                          (activeSearch as any).offer_amount
-                        ).toLocaleString()
-                      }
-                    />
-                  ) : null}
-                  {(activeSearch as any).counter_offer_amount ? (
-                    <MilestoneRow
-                      colors={colors}
-                      label="Counter offer"
-                      value={
-                        '$' +
-                        Number(
-                          (activeSearch as any).counter_offer_amount
-                        ).toLocaleString()
-                      }
-                    />
-                  ) : null}
-                  {(activeSearch as any).agreed_price ? (
-                    <MilestoneRow
-                      colors={colors}
-                      label="Agreed price"
-                      value={
-                        '$' +
-                        Number(
-                          (activeSearch as any).agreed_price
-                        ).toLocaleString()
-                      }
-                    />
-                  ) : null}
-                  {(activeSearch as any).closing_date ? (
-                    <MilestoneRow
-                      colors={colors}
-                      label="Closing day"
-                      value={new Date(
-                        (activeSearch as any).closing_date
-                      ).toLocaleDateString()}
-                    />
-                  ) : null}
-                  {(activeSearch as any).closed_message ? (
-                    <View
-                      style={{
-                        marginTop: 4,
-                        padding: 10,
-                        borderRadius: 10,
-                        backgroundColor: brand + '11',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          color: colors.text,
-                          lineHeight: 18,
-                        }}
-                      >
-                        {(activeSearch as any).closed_message}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
+                <Label colors={colors}>A note from your agent</Label>
+                <Text style={{ fontSize: 14, color: colors.text, lineHeight: 20, marginTop: 6 }}>
+                  {(activeSearch as any).closed_message}
+                </Text>
               </Card>
-            )}
+            ) : null}
 
             {/* Realtor */}
             {realtor && (
               <Card colors={colors}>
-                <Label colors={colors}>YOUR REALTOR</Label>
+                <Label colors={colors}>Your agent</Label>
                 <View style={s.realtorRow}>
                   <View style={[s.realtorAvatar, { backgroundColor: brand + '22' }]}>
                     <Text style={{ color: brand, fontWeight: '700', fontSize: 18 }}>
@@ -626,7 +554,7 @@ export default function ClientHomeScreen() {
             {/* Important dates - full detail including the new event_time,
                 location, and things_to_bring fields the realtor can set. */}
             <Card colors={colors}>
-              <Label colors={colors}>IMPORTANT DATES</Label>
+              <Label colors={colors}>Key dates</Label>
               {upcoming.length === 0 ? (
                 <Text style={[s.empty, { color: colors.textSecondary }]}>
                   Nothing scheduled yet.
@@ -676,7 +604,7 @@ export default function ClientHomeScreen() {
                 if there's a co-realtor on the other side, etc. */}
             {(participants ?? []).length > 0 && (
               <Card colors={colors}>
-                <Label colors={colors}>PEOPLE ON THIS DEAL</Label>
+                <Label colors={colors}>People on this deal</Label>
                 {(participants ?? []).map((p: any) => {
                   const display =
                     p.external_name || p.external_email || p.external_phone || 'Unnamed';
@@ -723,10 +651,9 @@ export default function ClientHomeScreen() {
             {((activeSearch as any).attorney_name ||
               (activeSearch as any).attorney_email ||
               (activeSearch as any).attorney_phone ||
-              (activeSearch as any).contract_url ||
               (activeSearch as any).docusign_envelope_url) && (
               <Card colors={colors}>
-                <Label colors={colors}>ATTORNEY &amp; CONTRACT</Label>
+                <Label colors={colors}>Attorney &amp; signing</Label>
                 {(activeSearch as any).attorney_name ||
                 (activeSearch as any).attorney_email ||
                 (activeSearch as any).attorney_phone ? (
@@ -768,19 +695,7 @@ export default function ClientHomeScreen() {
                     style={{ paddingVertical: 8 }}
                   >
                     <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>
-                      Open signing link →
-                    </Text>
-                  </Pressable>
-                ) : null}
-                {(activeSearch as any).contract_url ? (
-                  <Pressable
-                    onPress={() =>
-                      Linking.openURL((activeSearch as any).contract_url)
-                    }
-                    style={{ paddingVertical: 8 }}
-                  >
-                    <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>
-                      View signed contract →
+                      Open signing link
                     </Text>
                   </Pressable>
                 ) : null}
@@ -801,32 +716,24 @@ export default function ClientHomeScreen() {
             <OffersCard offers={offers ?? []} colors={colors} flush />
             <SigningLinksCard envelopes={envelopes ?? []} colors={colors} flush />
 
-            {/* Quick links */}
-            <View style={s.quickRow}>
-              <QuickLink
-                colors={colors}
-                icon="business"
-                label="Houses"
-                onPress={() => router.push('/(client)/houses' as any)}
-              />
-              <QuickLink
-                colors={colors}
-                icon="chatbubbles"
-                label="Deal chat"
-                onPress={() => router.push('/(client)/deal-chat' as any)}
-              />
-              <QuickLink
-                colors={colors}
-                icon="document-text"
-                label="Docs"
-                onPress={() => router.push('/(client)/documents' as any)}
-              />
-            </View>
+            {/* Deal chat isn't a tab, so it gets a row here (Homes and
+                Documents are already in the tab bar). */}
+            <Pressable
+              onPress={() => router.push('/(client)/deal-chat' as any)}
+              style={({ pressed }) => [s.card, s.chatRow, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Ionicons name="chatbubbles-outline" size={20} color={colors.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>Deal chat</Text>
+                <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 2 }}>Everyone on your deal sees it</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
+            </Pressable>
 
             {/* Activity */}
             {activities && activities.length > 0 && (
               <Card colors={colors}>
-                <Label colors={colors}>RECENT UPDATES</Label>
+                <Label colors={colors}>Recent updates</Label>
                 {activities.slice(0, 5).map((a: any) => (
                   <View
                     key={a.id}
@@ -835,9 +742,11 @@ export default function ClientHomeScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 13, color: colors.text }} numberOfLines={2}>
                         <Text style={{ fontWeight: '600' }}>
-                          {String(a.action).replace(/_/g, ' ')}
+                          {describeActivity(a.action, a.target, (activeSearch as any)?.kind).verb}
                         </Text>
-                        {a.target ? ' - ' + a.target : ''}
+                        {describeActivity(a.action, a.target, (activeSearch as any)?.kind).target
+                          ? ' ' + describeActivity(a.action, a.target, (activeSearch as any)?.kind).target
+                          : ''}
                       </Text>
                     </View>
                     <Text style={{ fontSize: 11, color: colors.textSecondary }}>
@@ -881,7 +790,7 @@ function Label({
   children: React.ReactNode;
 }) {
   return (
-    <Text style={[s.label, { color: colors.textSecondary }]}>{children}</Text>
+    <Text style={[s.label, { color: colors.text }]}>{children}</Text>
   );
 }
 
@@ -990,9 +899,8 @@ const s = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
+    letterSpacing: 0,
+      },
   heroGreeting: { color: '#fff', fontSize: 28, fontWeight: '700', marginTop: 2 },
   heroSub: { color: 'rgba(255,255,255,0.9)', fontSize: 13, marginTop: 8 },
   profileBtn: {
@@ -1004,19 +912,14 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   card: {
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
+    padding: 16,
   },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    marginBottom: 10,
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 8,
   },
   stepperRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 },
   stepperCell: { flex: 1, flexDirection: 'row', alignItems: 'center' },
@@ -1061,6 +964,7 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   quickRow: { flexDirection: 'row', gap: 8 },
+  chatRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   quickLink: {
     flex: 1,
     flexDirection: 'column',

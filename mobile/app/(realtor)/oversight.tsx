@@ -154,8 +154,8 @@ export default function OversightScreen() {
           <ActivityIndicator style={{ marginTop: 30 }} color={colors.primary} />
         ) : (
           <>
-            <Section title="OVERDUE" items={overdue} tone={colors.error || '#dc2626'} />
-            <Section title="AT RISK" items={atRisk} tone={colors.warning || '#d97706'} />
+            <Section title="Overdue" items={overdue} tone={colors.error || '#dc2626'} />
+            <Section title="At risk" items={atRisk} tone={colors.warning || '#d97706'} />
           </>
         )}
       </ScrollView>
@@ -168,7 +168,7 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
   h1: { fontSize: 26, fontWeight: '800' },
   muted: { fontSize: 13, marginTop: 6, textAlign: 'center' },
-  sectionLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, marginTop: 22, marginBottom: 8 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', letterSpacing: 0, marginTop: 22, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   btn: { marginTop: 16, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10 },

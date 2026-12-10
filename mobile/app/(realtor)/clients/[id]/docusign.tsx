@@ -185,7 +185,7 @@ export default function SigningLinksScreen() {
             />
 
             <Text style={[s.label, { color: colors.textSecondary }]}>
-              LABEL (OPTIONAL)
+              Label (optional)
             </Text>
             <TextInput
               value={label}
@@ -198,7 +198,7 @@ export default function SigningLinksScreen() {
             {(documents ?? []).length > 0 && (
               <>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  APPLIES TO DOCUMENT (OPTIONAL)
+                  Document (optional)
                 </Text>
                 <View style={s.chipRow}>
                   {(documents ?? []).slice(0, 12).map((d: any) => {
@@ -236,7 +236,7 @@ export default function SigningLinksScreen() {
             )}
 
             <Text style={[s.label, { color: colors.textSecondary }]}>
-              DESIGNATED SIGNERS (OPTIONAL, COMMA-SEPARATED)
+              Who needs to sign (optional, comma-separated)
             </Text>
             <TextInput
               value={signerNames}
@@ -446,9 +446,9 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0,
     marginTop: 12,
     marginBottom: 4,
   },

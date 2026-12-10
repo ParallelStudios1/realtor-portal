@@ -1,15 +1,14 @@
 import React from 'react';
-import { openWebAuthed } from '@/lib/webBridge';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
   RefreshControl,
   SafeAreaView,
   Pressable,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
@@ -26,61 +25,57 @@ import {
   useListingOffers,
   useEsignEnvelopes,
 } from '@/lib/queries';
+import { useShowings } from '@/lib/dealActions';
 import { useUpdateTourRequest } from '@/lib/mutations';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
 import { apiFetch } from '@/lib/api';
+import { openWebAuthed } from '@/lib/webBridge';
+import { openDealDocument } from '@/lib/documents';
 import { ActivityRow } from '@/components/ActivityRow';
 import { Skeleton } from '@/components/Skeleton';
 import { AgreedHomeCard } from '@/components/AgreedHomeCard';
-import {
-  FinancialsCard,
-  OffersCard,
-  SigningLinksCard,
-  TourRequestsCard,
-} from '@/components/DealInfo';
+import { FinancialsCard, OffersCard, SigningLinksCard, TourRequestsCard } from '@/components/DealInfo';
 import { CalendarView, type CalEvent } from '@/components/CalendarView';
-import type { DealPhase } from '@/lib/database.types';
-import { DEAL_PHASES, phaseLabelShortFor } from '@/lib/dealKind';
-
-const PHASES = DEAL_PHASES as readonly DealPhase[];
+import { Card, Pill, Button, Row, PhaseTrack, Initials, money } from '@/components/ui';
+import { DEAL_PHASES } from '@/lib/dealKind';
 
 /**
- * Realtor's deal detail screen - polished cards + icon-grid quick actions.
+ * The realtor's deal screen. Every action lives on the card it changes —
+ * "+ Add" on Homes adds a home, "Edit" on Numbers edits the numbers — so
+ * there is no separate grid of buttons repeating what the cards offer.
  */
-export default function RealtorClientDetailScreen() {
+export default function RealtorDealScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { userProfile, user } = useAuth();
+  const { userProfile } = useAuth();
   const { colors } = useTheme();
+  const toast = useToast();
 
   const { data: search, isLoading, refetch: refetchSearch } = useSearch(id);
   const { data: houses, refetch: refetchHouses } = useHouses(id);
   const { data: dates, refetch: refetchDates } = useImportantDates(id);
   const { data: documents, refetch: refetchDocs } = useDocuments(id);
   const { data: activities, refetch: refetchActivities } = useActivities(id);
-  const { data: participants, refetch: refetchParticipants } =
-    useDealParticipants(id);
+  const { data: participants, refetch: refetchParticipants } = useDealParticipants(id);
   const { data: tours, refetch: refetchTours } = useTourRequests(id);
   const { data: offers, refetch: refetchOffers } = useListingOffers(id);
   const { data: envelopes, refetch: refetchEnvelopes } = useEsignEnvelopes(id);
+  const { data: showings, refetch: refetchShowings } = useShowings(id);
 
   const updateTour = useUpdateTourRequest();
-  const toast = useToast();
   const [actingTour, setActingTour] = React.useState<string | null>(null);
+  const [dateBusy, setDateBusy] = React.useState<string | null>(null);
+  const [openingDoc, setOpeningDoc] = React.useState<string | null>(null);
+  const [refreshing, setRefreshing] = React.useState(false);
 
-  const handleTour = async (
-    tourRequestId: string,
-    status: 'confirmed' | 'declined',
-    confirmedWhen?: Date | null
-  ) => {
+  const go = (path: string) => router.push(`/(realtor)/clients/${id}/${path}` as any);
+
+  const handleTour = async (tourRequestId: string, status: 'confirmed' | 'declined', confirmedWhen?: Date | null) => {
     setActingTour(tourRequestId);
     try {
       await updateTour.mutateAsync({ tourRequestId, status, confirmedWhen });
       await refetchTours();
-      toast.show(
-        status === 'confirmed' ? 'Tour confirmed.' : 'Tour declined.',
-        { variant: 'success' }
-      );
+      toast.show(status === 'confirmed' ? 'Tour confirmed.' : 'Tour declined.', { variant: 'success' });
     } catch (e: any) {
       toast.show(humanError(e), { variant: 'error' });
     } finally {
@@ -88,14 +83,10 @@ export default function RealtorClientDetailScreen() {
     }
   };
 
-  const [dateBusy, setDateBusy] = React.useState<string | null>(null);
   const toggleDateDone = async (dateId: string, currentlyDone: boolean) => {
     setDateBusy(dateId);
     try {
-      await apiFetch('/api/dates/complete', {
-        method: 'POST',
-        body: { date_id: dateId, done: !currentlyDone },
-      });
+      await apiFetch('/api/dates/complete', { method: 'POST', body: { date_id: dateId, done: !currentlyDone } });
       await refetchDates();
     } catch (e: any) {
       toast.show(humanError(e), { variant: 'error' });
@@ -104,16 +95,21 @@ export default function RealtorClientDetailScreen() {
     }
   };
 
+  const openDoc = async (doc: any) => {
+    setOpeningDoc(doc.id);
+    try {
+      await openDealDocument({ id: doc.id, storage_path: doc.storage_path });
+    } catch (e: any) {
+      toast.show(humanError(e), { variant: 'error' });
+    } finally {
+      setOpeningDoc(null);
+    }
+  };
+
   const calEvents = React.useMemo<CalEvent[]>(() => {
     const out: CalEvent[] = [];
     for (const d of (dates ?? []) as any[]) {
-      if (d.date)
-        out.push({
-          dateStr: String(d.date).slice(0, 10),
-          label: d.label || 'Important date',
-          kind: 'date',
-          time: d.event_time || null,
-        });
+      if (d.date) out.push({ dateStr: String(d.date).slice(0, 10), label: d.label || 'Important date', kind: 'date', time: d.event_time || null });
     }
     for (const t of (tours ?? []) as any[]) {
       const w = t.requested_at || t.preferred_when;
@@ -131,58 +127,36 @@ export default function RealtorClientDetailScreen() {
   }, [dates, tours]);
 
   const onRefresh = async () => {
-    await Promise.all([
-      refetchSearch(),
-      refetchHouses(),
-      refetchDates(),
-      refetchDocs(),
-      refetchActivities(),
-      refetchParticipants(),
-      refetchTours(),
-      refetchOffers(),
-      refetchEnvelopes(),
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetchSearch(), refetchHouses(), refetchDates(), refetchDocs(), refetchActivities(),
+        refetchParticipants(), refetchTours(), refetchOffers(), refetchEnvelopes(), refetchShowings(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // Less-used actions live behind the "…" button in the header.
+  const openMore = () => {
+    Alert.alert('More', undefined, [
+      { text: 'Send an urgent alert', onPress: () => go('alert') },
+      { text: 'Contract dates & details', onPress: () => go('under-contract') },
+      { text: 'Attorney details', onPress: () => go('attorney') },
+      { text: 'Open on the web', onPress: () => openWebAuthed(`/dashboard/deals/${(search as any)?.id || id}`) },
+      { text: 'Cancel', style: 'cancel' },
     ]);
   };
 
   if (isLoading || !search) {
-    // Skeleton layout that mirrors the real screen so it doesn't feel
-    // like a stalled spinner - same header, same action-grid silhouette,
-    // same card stack. Animation is in lib/Skeleton.tsx.
     return (
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: colors.background }]}
-      >
+      <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
         <ScrollView contentContainerStyle={{ padding: 16 }}>
           <Skeleton width={'60%'} height={22} style={{ marginTop: 8 }} />
           <Skeleton width={'40%'} height={14} style={{ marginTop: 8 }} />
-          <View
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              marginTop: 16,
-            }}
-          >
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton
-                key={i}
-                width={'22%'}
-                height={64}
-                borderRadius={12}
-                style={{ margin: '1.5%' }}
-              />
-            ))}
-          </View>
-          {Array.from({ length: 3 }).map((_, i) => (
-            <View
-              key={i}
-              style={{
-                marginTop: 16,
-                padding: 14,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: colors.border,
-              }}
-            >
+          {Array.from({ length: 4 }).map((_, i) => (
+            <View key={i} style={[s.skelCard, { borderColor: colors.border, backgroundColor: colors.surface }]}>
               <Skeleton width={120} height={12} />
               <Skeleton width={'90%'} height={14} style={{ marginTop: 10 }} />
               <Skeleton width={'70%'} height={14} style={{ marginTop: 6 }} />
@@ -193,328 +167,116 @@ export default function RealtorClientDetailScreen() {
     );
   }
 
-  const phaseIdx = PHASES.indexOf(search.phase as DealPhase);
+  const deal: any = search;
+  const isSeller = deal.kind === 'seller';
+  const isGuest = !!userProfile?.firm_id && deal.firm_id && deal.firm_id !== userProfile.firm_id;
+  const phaseIdx = (DEAL_PHASES as readonly string[]).indexOf(deal.phase || 'searching');
+  const beforeContract = phaseIdx >= 0 && phaseIdx < (DEAL_PHASES as readonly string[]).indexOf('under_contract');
+  const title = deal.client?.full_name || deal.name || (isSeller ? 'Listing' : 'Purchase');
+  const now = Date.now();
+  const upcomingShowings = ((showings ?? []) as any[]).filter(
+    (sh) => sh.status !== 'canceled' && sh.status !== 'completed' && new Date(sh.scheduled_at).getTime() >= now - 3600e3
+  );
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
+    <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
       <ScrollView
-        refreshControl={
-          <RefreshControl
-            refreshing={false}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-          />
-        }
-        contentContainerStyle={{ paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        contentContainerStyle={{ paddingBottom: 40 }}
       >
         {/* Header */}
-        <View style={[styles.header, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.title, { color: colors.text }]}>
-            {search.name || 'Deal'}
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Started {new Date(search.started_at).toLocaleDateString()}
-          </Text>
+        <View style={s.header}>
+          <Initials name={title} size={44} color={colors.primary} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[s.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
+            <Text style={[s.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+              {[isSeller ? 'Listing' : 'Purchase', deal.client?.full_name && deal.name ? deal.name : null,
+                'Started ' + new Date(deal.started_at || deal.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })]
+                .filter(Boolean).join(' · ')}
+            </Text>
+          </View>
+          <Pressable onPress={openMore} hitSlop={10} style={[s.moreBtn, { borderColor: colors.border, backgroundColor: colors.surface }]} accessibilityLabel="More actions">
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
+          </Pressable>
         </View>
 
-        {/* Visual phase stepper */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-            DEAL PROGRESS
-          </Text>
-          <View style={styles.stepperRow}>
-            {PHASES.map((p, i) => {
-              const done = phaseIdx >= 0 && i <= phaseIdx;
-              return (
-                <View key={p} style={styles.stepperCell}>
-                  <View
-                    style={[
-                      styles.stepperDot,
-                      {
-                        backgroundColor: done ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: done ? '#fff' : colors.textSecondary,
-                        fontWeight: '700',
-                        fontSize: 11,
-                      }}
-                    >
-                      {i + 1}
-                    </Text>
-                  </View>
-                  {i < PHASES.length - 1 && (
-                    <View
-                      style={[
-                        styles.stepperBar,
-                        {
-                          backgroundColor:
-                            done && i < phaseIdx
-                              ? colors.primary
-                              : colors.border,
-                        },
-                      ]}
-                    />
-                  )}
-                </View>
-              );
-            })}
-          </View>
-          <View style={styles.stepperLabels}>
-            {PHASES.map((p, i) => (
-              <Text
-                key={p}
-                style={{
-                  flex: 1,
-                  fontSize: 9,
-                  textAlign: 'center',
-                  color:
-                    phaseIdx === i ? colors.text : colors.textSecondary,
-                  fontWeight: phaseIdx === i ? '700' : '500',
-                }}
-              >
-                {phaseLabelShortFor(p, (search as any)?.kind)}
-              </Text>
-            ))}
-          </View>
-        </View>
-
-        {/* Agreed home - shows once a home has been confirmed on the deal. */}
-        {(search as any).offer_house_id && (search as any).house_agreed_at ? (
-          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-            <AgreedHomeCard
-              search={search}
-              onPress={() =>
-                router.push(
-                  `/(realtor)/clients/${id}/houses/${(search as any).offer_house_id}` as any,
-                )
-              }
-            />
+        {isGuest ? (
+          <View style={[s.notice, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              <Text style={{ color: colors.text, fontWeight: '600' }}>You&apos;re a guest on this deal. </Text>
+              Another firm runs it, so it&apos;s covered by their plan.
+            </Text>
           </View>
         ) : null}
 
-        {/* Quick actions grid */}
-        <View style={[styles.section, { paddingBottom: 16 }]}>
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-            QUICK ACTIONS
-          </Text>
-          <View style={styles.actionGrid}>
-            <ActionTile
-              tone="#2563EB"
-              icon="home"
-              label={(search as any)?.kind === 'seller' ? 'Add listing' : 'Add house'}
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/add-house` as any)
-              }
-            />
-            <ActionTile
-              tone="#4F46E5"
-              icon="flag"
-              label="Update phase"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/phase` as any)
-              }
-            />
-            <ActionTile
-              tone="#0F172A"
-              icon="document-attach"
-              label="Under contract"
-              onPress={() =>
-                router.push(
-                  `/(realtor)/clients/${id}/under-contract` as any,
-                )
-              }
-            />
-            <ActionTile
-              tone="#059669"
-              icon="calendar"
-              label="Add date"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/add-date` as any)
-              }
-            />
-            <ActionTile
-              tone="#0891B2"
-              icon="walk"
-              label="Showings"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/showings` as any)
-              }
-            />
-            {(search as any)?.kind === 'seller' && (
-              <ActionTile
-                tone="#16A34A"
-                icon="pricetag"
-                label="Listing & offers"
-                onPress={() =>
-                  router.push(`/(realtor)/clients/${id}/listing` as any)
-                }
-              />
-            )}
-            <ActionTile
-              tone="#D97706"
-              icon="cash"
-              label="Financials"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/financials` as any)
-              }
-            />
-            <ActionTile
-              tone="#7C3AED"
-              icon="document-text"
-              label="Upload doc"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/upload` as any)
-              }
-            />
-            <ActionTile
-              tone="#EA580C"
-              icon="pencil"
-              label="Signing links"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/docusign` as any)
-              }
-            />
-            <ActionTile
-              tone="#475569"
-              icon="briefcase"
-              label="Attorney"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/attorney` as any)
-              }
-            />
-            <ActionTile
-              tone="#0284C7"
-              icon="chatbubble-ellipses"
-              label="Deal chat"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/deal-chat` as any)
-              }
-            />
-            <ActionTile
-              tone="#E11D48"
-              icon="alert-circle"
-              label="Send alert"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/alert` as any)
-              }
-            />
-            <ActionTile
-              tone="#0F766E"
-              icon="people"
-              label="Add party"
-              onPress={() =>
-                router.push(`/(realtor)/clients/${id}/add-party` as any)
-              }
-            />
-            {/* Anything the phone doesn't have natively, the web has — this
-                opens the FULL deal workspace already signed in as you, so
-                mobile is never missing an option. */}
-            <ActionTile
-              tone="#6D28D9"
-              icon="desktop"
-              label="Full workspace"
-              onPress={() =>
-                openWebAuthed(`/dashboard/deals/${(search as any)?.id || id}`)
-              }
-            />
+        {/* Phase */}
+        <Card>
+          <View style={{ paddingTop: 14 }}>
+            <PhaseTrack phase={deal.phase} kind={deal.kind} accent={colors.primary} />
+            {deal.subphase ? (
+              <Text style={[s.subphase, { color: colors.textSecondary }]}>
+                Status: <Text style={{ color: colors.text, fontWeight: '500' }}>{deal.subphase}</Text>
+              </Text>
+            ) : null}
+            <View style={s.btnRow}>
+              <Button label="Change phase" variant="secondary" size="sm" onPress={() => go('phase')} />
+              {beforeContract ? <Button label="Go under contract" size="sm" onPress={() => go('under-contract')} /> : null}
+            </View>
           </View>
-        </View>
+        </Card>
 
-        {/* Houses */}
-        <SectionCard
-          title={(search as any)?.kind === 'seller' ? 'Listings' : 'Houses'}
-          count={houses?.length}
-          colors={colors}
-          actionLabel="+ Add"
-          onActionPress={() =>
-            router.push(`/(realtor)/clients/${id}/add-house` as any)
-          }
-        >
+        {deal.offer_house_id && deal.house_agreed_at ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            <AgreedHomeCard search={search} onPress={() => go(`houses/${deal.offer_house_id}`)} />
+          </View>
+        ) : null}
+
+        {/* Homes / listing */}
+        <Card title={isSeller ? 'Listing' : 'Homes'} count={(houses ?? []).length} actionLabel="+ Add" onAction={() => go('add-house')} flush>
           {(houses ?? []).length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              No houses yet.
+            <Text style={[s.empty, { color: colors.textSecondary }]}>
+              {isSeller ? 'Add the home you are selling.' : 'Add the homes your client is considering.'}
             </Text>
           ) : (
-            (houses ?? []).slice(0, 6).map((h: any) => (
-              <Pressable
-                key={h.id}
-                onPress={() =>
-                  router.push(
-                    `/(realtor)/clients/${id}/houses/${h.id}` as any,
-                  )
-                }
-                style={({ pressed }) => [
-                  styles.houseCard,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                {h.photo_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <View style={styles.housePhoto}>
-                    {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                    <ExpoImage uri={h.photo_url} />
-                  </View>
-                ) : (
-                  <View
-                    style={[
-                      styles.housePhoto,
-                      { backgroundColor: colors.border },
-                    ]}
-                  />
-                )}
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.houseAddr, { color: colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {h.address}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.housePrice,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    {h.list_price
-                      ? '$' + Number(h.list_price).toLocaleString()
-                      : 'No price'}
-                    {h.bedrooms ? ` · ${h.bedrooms}bd` : ''}
-                    {h.bathrooms ? ` · ${h.bathrooms}ba` : ''}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.houseStatusChip,
-                    { borderColor: colors.primary },
-                  ]}
-                >
-                  <Text style={[styles.chipText, { color: colors.primary }]}>
-                    {String(h.status).replace('_', ' ')}
-                  </Text>
-                </View>
-              </Pressable>
-            ))
+            <View style={s.listPad}>
+              {(houses ?? []).map((h: any, i: number) => (
+                <Row
+                  key={h.id}
+                  icon="home-outline"
+                  title={h.address}
+                  subtitle={[h.list_price ? money(h.list_price) : 'No price yet', h.bedrooms ? `${h.bedrooms} bd` : null, h.bathrooms ? `${h.bathrooms} ba` : null,
+                    h.mls_number ? `FMLS# ${h.mls_number}` : null, deal.offer_house_id === h.id ? 'Agreed home' : null].filter(Boolean).join(' · ')}
+                  onPress={() => go(`houses/${h.id}`)}
+                  last={i === (houses ?? []).length - 1 && !isSeller}
+                />
+              ))}
+              {isSeller ? <Row icon="pricetag-outline" title="Listing & offers" subtitle="Status, price, MLS and offers received" onPress={() => go('listing')} last /> : null}
+            </View>
           )}
-        </SectionCard>
+        </Card>
 
-        {/* Visual calendar of dates + tours */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-            CALENDAR
-          </Text>
-        </View>
-        <CalendarView events={calEvents} colors={colors} />
+        {/* Showings */}
+        <Card title="Showings" count={upcomingShowings.length} actionLabel="+ Schedule" onAction={() => go('showings')} flush>
+          {upcomingShowings.length === 0 ? (
+            <Text style={[s.empty, { color: colors.textSecondary }]}>No upcoming showings.</Text>
+          ) : (
+            <View style={s.listPad}>
+              {upcomingShowings.slice(0, 4).map((sh: any, i: number, arr: any[]) => (
+                <Row
+                  key={sh.id}
+                  icon="walk-outline"
+                  title={sh.house?.address || sh.location || 'Showing'}
+                  subtitle={new Date(sh.scheduled_at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ` · ${sh.duration_minutes || 30} min`}
+                  trailing={<Pill label={String(sh.status || 'scheduled').replace(/^\w/, (c: string) => c.toUpperCase())} tone={sh.status === 'confirmed' ? 'green' : 'amber'} />}
+                  onPress={() => go('showings')}
+                  last={i === arr.length - 1}
+                />
+              ))}
+            </View>
+          )}
+        </Card>
 
-        {/* Tour requests - clickable, expand to view + respond */}
         <TourRequestsCard
           tours={tours ?? []}
           colors={colors}
@@ -524,403 +286,155 @@ export default function RealtorClientDetailScreen() {
           onDecline={(tid) => handleTour(tid, 'declined')}
         />
 
-        {/* Financials - visible to all parties */}
-        <FinancialsCard search={search} colors={colors} />
+        {/* Documents — tap to open */}
+        <Card title="Documents" count={(documents ?? []).length} actionLabel="+ Upload" onAction={() => go('upload')} flush>
+          {(documents ?? []).length === 0 ? (
+            <Text style={[s.empty, { color: colors.textSecondary }]}>Contracts, disclosures and anything else you share shows up here.</Text>
+          ) : (
+            <View style={s.listPad}>
+              {(documents ?? []).map((d: any, i: number) => (
+                <Row
+                  key={d.id}
+                  icon="document-text-outline"
+                  title={d.name}
+                  subtitle={[d.folder || 'General', new Date(d.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+                    d.visibility === 'firm' ? 'Your team only' : d.visibility === 'restricted' ? 'Specific people' : null].filter(Boolean).join(' · ')}
+                  trailing={openingDoc === d.id ? <ActivityIndicator size="small" color={colors.textSecondary} /> : <Ionicons name="open-outline" size={16} color="#94A3B8" />}
+                  onPress={() => openDoc(d)}
+                  last={i === (documents ?? []).length - 1}
+                />
+              ))}
+            </View>
+          )}
+        </Card>
 
-        {/* Offers received */}
+        <SigningLinksCard
+          envelopes={envelopes ?? []}
+          colors={colors}
+          emptyText="Paste a DocuSign (or any e-sign) link so everyone can sign from the deal."
+          headerRight={<Button label="+ Add" variant="secondary" size="sm" onPress={() => go('docusign')} />}
+        />
+
+        {/* Conversations */}
+        <Card title="Messages" flush>
+          <View style={s.listPad}>
+            <Row icon="chatbubbles-outline" title="Deal chat" subtitle="Everyone on this deal sees it" onPress={() => go('deal-chat')} />
+            <Row icon="lock-closed-outline" title="Private messages" subtitle="One-on-one with someone on the deal" onPress={() => go('participants')} last />
+          </View>
+        </Card>
+
+        <FinancialsCard
+          search={search}
+          colors={colors}
+          headerRight={<Button label="Edit" variant="secondary" size="sm" onPress={() => go('financials')} />}
+        />
+
         <OffersCard offers={offers ?? []} colors={colors} />
 
-        {/* Signing links + designated signers */}
-        <SigningLinksCard envelopes={envelopes ?? []} colors={colors} />
-
-        {/* Important dates */}
-        <SectionCard
-          title="Important dates"
-          count={dates?.length}
-          colors={colors}
-          actionLabel="+ Add"
-          onActionPress={() =>
-            router.push(`/(realtor)/clients/${id}/add-date` as any)
-          }
-        >
-          {(dates ?? []).length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              None yet.
-            </Text>
-          ) : (
-            (dates ?? []).map((d: any) => {
-              const done = !!d.completed_at;
-              const overdue =
-                !done &&
-                d.date &&
-                String(d.date).slice(0, 10) <
-                  new Date().toISOString().slice(0, 10);
-              return (
-                <Pressable
-                  key={d.id}
-                  onPress={() => toggleDateDone(d.id, done)}
-                  disabled={dateBusy === d.id}
-                  style={[styles.dateRow, { borderBottomColor: colors.border }]}
-                >
-                  <Ionicons
-                    name={done ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={20}
-                    color={done ? (colors.success || '#16a34a') : colors.textSecondary}
-                    style={{ marginRight: 10 }}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        styles.dateLabel,
-                        {
-                          color: done ? colors.textSecondary : colors.text,
-                          textDecorationLine: done ? 'line-through' : 'none',
-                        },
-                      ]}
-                    >
-                      {d.label}
+        {/* Key dates — calendar + list; tap the circle to mark done */}
+        <Card title="Key dates" count={(dates ?? []).length} actionLabel="+ Add" onAction={() => go('add-date')}>
+          <CalendarView events={calEvents} colors={colors} bare />
+          {(dates ?? []).length > 0 ? (
+            <View style={[s.dateList, { borderTopColor: colors.border }]}>
+              {(dates ?? []).map((d: any, i: number) => {
+                const done = !!d.completed_at;
+                const overdue = !done && d.date && String(d.date).slice(0, 10) < today;
+                return (
+                  <Pressable
+                    key={d.id}
+                    onPress={() => toggleDateDone(d.id, done)}
+                    disabled={dateBusy === d.id}
+                    style={[s.dateRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+                  >
+                    <Ionicons
+                      name={done ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={20}
+                      color={done ? colors.success : '#94A3B8'}
+                      style={{ marginRight: 10 }}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.dateLabel, { color: done ? colors.textSecondary : colors.text, textDecorationLine: done ? 'line-through' : 'none' }]}>
+                        {d.label}
+                      </Text>
+                      {overdue ? <Text style={[s.dateHint, { color: colors.error }]}>Past due — tap to mark done</Text> : null}
+                      {done && d.auto_completed ? <Text style={[s.dateHint, { color: colors.textSecondary }]}>Marked done automatically</Text> : null}
+                    </View>
+                    <Text style={[s.dateValue, { color: overdue ? colors.error : colors.textSecondary }]}>
+                      {new Date(String(d.date).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      {d.event_time ? '\n' + String(d.event_time).slice(0, 5) : ''}
                     </Text>
-                    {overdue ? (
-                      <Text style={{ color: '#E11D48', fontSize: 11, marginTop: 2 }}>
-                        Past due - tap to mark done, or edit the date
-                      </Text>
-                    ) : done && d.auto_completed ? (
-                      <Text
-                        style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}
-                      >
-                        Marked done automatically
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Text style={[styles.dateValue, { color: colors.textSecondary }]}>
-                    {new Date(d.date).toLocaleDateString()}
-                  </Text>
-                </Pressable>
-              );
-            })
-          )}
-        </SectionCard>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </Card>
 
-        {/* Documents */}
-        <SectionCard
-          title="Documents"
-          count={documents?.length}
-          colors={colors}
-          actionLabel="+ Upload"
-          onActionPress={() =>
-            router.push(`/(realtor)/clients/${id}/upload` as any)
+        {/* People */}
+        <Card
+          title="People"
+          count={(participants ?? []).length + (deal.client_id ? 1 : 0)}
+          right={
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              <Button label="Manage" variant="ghost" size="sm" onPress={() => go('participants')} />
+              <Button label="+ Add" variant="secondary" size="sm" onPress={() => go('add-party')} />
+            </View>
           }
+          flush
         >
-          {(documents ?? []).length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              No documents.
-            </Text>
-          ) : (
-            (documents ?? []).map((d: any) => (
-              <View
-                key={d.id}
-                style={[styles.docRow, { borderBottomColor: colors.border }]}
-              >
-                <Ionicons
-                  name="document-text-outline"
-                  size={18}
-                  color={colors.textSecondary}
-                />
-                <Text
-                  style={[styles.docName, { color: colors.text }]}
-                  numberOfLines={1}
-                >
-                  {d.name}
-                </Text>
-              </View>
-            ))
-          )}
-        </SectionCard>
-
-        {/* People on this deal - mirrors web's "People" card. Shows everyone
-            we've added as a deal_participants row (co-realtors, attorneys,
-            inspectors, lenders, etc.). Tapping "+ Add" opens the same
-            SMS-first Add Party screen. */}
-        <SectionCard
-          title="People on this deal"
-          colors={colors}
-          count={participants?.length}
-          actionLabel="Manage"
-          onActionPress={() =>
-            router.push(`/(realtor)/clients/${id}/participants` as any)
-          }
-        >
-          {(participants ?? []).length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              No extra parties yet. Tap “+ Add” to invite the opposing realtor,
-              an attorney, inspector, lender, etc.
-            </Text>
-          ) : (
-            (participants ?? []).map((p: any) => (
-              <View
+          <View style={s.listPad}>
+            {deal.client?.full_name || deal.client?.email ? (
+              <Row icon="person-outline" title={deal.client.full_name || deal.client.email} subtitle={isSeller ? 'Seller' : 'Client'} />
+            ) : null}
+            {deal.attorney_name ? (
+              <Row icon="briefcase-outline" title={deal.attorney_name} subtitle={['Attorney', deal.attorney_email].filter(Boolean).join(' · ')} onPress={() => go('attorney')} />
+            ) : null}
+            {(participants ?? []).map((p: any, i: number) => (
+              <Row
                 key={p.id}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingVertical: 10,
-                  borderBottomWidth: 1,
-                  borderBottomColor: colors.border,
-                }}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text
-                    style={{ color: colors.text, fontWeight: '600', fontSize: 14 }}
-                    numberOfLines={1}
-                  >
-                    {p.external_name || p.external_email || p.external_phone || 'Unnamed'}
-                  </Text>
-                  <Text
-                    style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
-                    numberOfLines={1}
-                  >
-                    {(p.role || 'other').replace(/_/g, ' ')}
-                    {p.external_email ? ' · ' + p.external_email : ''}
-                    {p.external_phone ? ' · ' + p.external_phone : ''}
-                  </Text>
-                </View>
-              </View>
+                icon="people-outline"
+                title={p.external_name || p.external_email || p.external_phone || 'Unnamed'}
+                subtitle={[String(p.role || 'other').replace(/_/g, ' ').replace(/^\w/, (c: string) => c.toUpperCase()), p.external_email, p.external_phone].filter(Boolean).join(' · ')}
+                last={i === (participants ?? []).length - 1}
+              />
+            ))}
+            {(participants ?? []).length === 0 && !deal.client_id && !deal.attorney_name ? (
+              <Text style={[s.empty, { color: colors.textSecondary, paddingHorizontal: 0 }]}>
+                Add the client, co-realtor, attorney, lender — anyone working on this deal.
+              </Text>
+            ) : null}
+          </View>
+        </Card>
+
+        <Card title="Activity" count={(activities ?? []).length || null}>
+          {(activities ?? []).length === 0 ? (
+            <Text style={{ color: colors.textSecondary, fontSize: 14 }}>What happens on this deal shows up here.</Text>
+          ) : (
+            (activities ?? []).slice(0, 10).map((a: any, i: number, arr: any[]) => (
+              <ActivityRow key={a.id} activity={a} kind={deal.kind} last={i === arr.length - 1} />
             ))
           )}
-        </SectionCard>
-
-        {/* Activity */}
-        <SectionCard
-          title="Recent activity"
-          colors={colors}
-          count={activities?.length}
-        >
-          {(activities ?? []).length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              Nothing yet.
-            </Text>
-          ) : (
-            (activities ?? [])
-              .slice(0, 10)
-              .map((a: any) => <ActivityRow key={a.id} activity={a} />)
-          )}
-        </SectionCard>
+        </Card>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function ExpoImage({ uri }: { uri: string }) {
-  // Wraps the Image element so the rest of the file stays clean.
-  const { Image } = require('expo-image');
-  return (
-    <Image
-      source={{ uri }}
-      style={{ width: '100%', height: '100%', borderRadius: 8 }}
-      contentFit="cover"
-      transition={150}
-    />
-  );
-}
-
-function ActionTile({
-  tone,
-  icon,
-  label,
-  onPress,
-}: {
-  tone: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.tile,
-        {
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}
-    >
-      <View
-        style={[
-          styles.tileIcon,
-          { backgroundColor: tone + '1a' /* hex + alpha */ },
-        ]}
-      >
-        <Ionicons name={icon} size={18} color={tone} />
-      </View>
-      <Text style={styles.tileLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function SectionCard({
-  title,
-  count,
-  colors,
-  children,
-  actionLabel,
-  onActionPress,
-}: {
-  title: string;
-  count?: number;
-  colors: ReturnType<typeof useTheme>['colors'];
-  children: React.ReactNode;
-  actionLabel?: string;
-  onActionPress?: () => void;
-}) {
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.border },
-      ]}
-    >
-      <View style={styles.cardHeader}>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>
-          {title}
-          {typeof count === 'number' ? `  ${count}` : ''}
-        </Text>
-        {actionLabel && onActionPress && (
-          <Pressable onPress={onActionPress} hitSlop={10}>
-            <Text style={[styles.cardAction, { color: colors.primary }]}>
-              {actionLabel}
-            </Text>
-          </Pressable>
-        )}
-      </View>
-      {children}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.5 },
-  subtitle: { fontSize: 13, marginTop: 4 },
-  section: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6 },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    marginBottom: 8,
-  },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-    paddingHorizontal: 4,
-  },
-  stepperCell: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-  },
-  stepperDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperBar: { flex: 1, height: 2, marginHorizontal: 4 },
-  stepperLabels: {
-    flexDirection: 'row',
-    marginTop: 6,
-    paddingHorizontal: 4,
-  },
-  actionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 4,
-    marginHorizontal: -4,
-  },
-  tile: {
-    width: '25%',
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  tileIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  tileLabel: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
-  card: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  cardTitle: { fontSize: 15, fontWeight: '700' },
-  cardAction: { fontSize: 13, fontWeight: '600' },
-  empty: { fontSize: 13, fontStyle: 'italic', paddingVertical: 12 },
-  houseCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 8,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginBottom: 8,
-  },
-  housePhoto: {
-    width: 56,
-    height: 44,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  houseAddr: { fontSize: 14, fontWeight: '600' },
-  housePrice: { fontSize: 12, marginTop: 2 },
-  houseStatusChip: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  chipText: { fontSize: 10, fontWeight: '700', textTransform: 'capitalize' },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dateLabel: { fontSize: 14, fontWeight: '500' },
-  dateValue: { fontSize: 13 },
-  docRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  docName: { fontSize: 14, flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  title: { fontSize: 22, fontWeight: '600', letterSpacing: -0.3 },
+  subtitle: { fontSize: 13, marginTop: 2 },
+  moreBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  notice: { marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  subphase: { fontSize: 14, marginTop: 12 },
+  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  empty: { fontSize: 14, paddingHorizontal: 16, paddingBottom: 16 },
+  listPad: { paddingHorizontal: 16, paddingBottom: 4 },
+  dateList: { marginTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  dateRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11 },
+  dateLabel: { fontSize: 15, fontWeight: '500' },
+  dateHint: { fontSize: 12, marginTop: 2 },
+  dateValue: { fontSize: 13, textAlign: 'right' },
+  skelCard: { marginTop: 16, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
 });
