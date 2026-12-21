@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { resolveCaller } from '@/lib/bearerAuth';
 import { getDealAccess } from '@/lib/dealAccess';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
+import { DOCUMENT_FOLDERS_ALL } from '@/lib/dealKind';
 import { notifyDocumentsShared } from '@/lib/documentNotify';
 
 export const runtime = 'nodejs';
@@ -22,17 +23,8 @@ export const dynamic = 'force-dynamic';
  * ones, logs the activity and emails the right people. The one write path for
  * documents from every surface (dashboard, shared deal page, mobile).
  */
-const FOLDERS = new Set([
-  'Contracts',
-  'Disclosures',
-  'Inspection',
-  'Appraisal',
-  'Lender',
-  'Title',
-  'Closing',
-  'Listing',
-  'General',
-]);
+// Every folder a deal of any kind offers (lib/dealKind), incl. "Listing".
+const FOLDERS = new Set(DOCUMENT_FOLDERS_ALL);
 
 export async function POST(req: Request) {
   const me = await resolveCaller(req);

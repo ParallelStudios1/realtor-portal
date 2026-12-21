@@ -3,13 +3,17 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useTransition } from 'react';
-import { DEAL_PHASES, phaseLabelFor } from '@/lib/dealKind';
+import { DEAL_PHASES, dealTerms, dealValueLabel, phaseLabelFor } from '@/lib/dealKind';
 import { Avatar, Pill, dealTitle } from '@/components/ui';
 
 type Deal = {
   id: string;
   name: string | null;
   kind: 'buyer' | 'seller' | null;
+  transaction_type?: string | null;
+  property_class?: string | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
   phase: string;
   updated_at: string;
   created_at: string;
@@ -32,6 +36,17 @@ const FILTERS: Array<{ id: string; label: string }> = [
   { id: 'closed', label: 'Closed' },
 ];
 
+// When the firm also runs leases, the same stages read for both.
+const MIXED_FILTERS: Array<{ id: string; label: string }> = [
+  { id: 'searching', label: 'Pre-offer' },
+  { id: 'awaiting_offer', label: 'Preparing / listed' },
+  { id: 'offer_made', label: 'Offer / proposal out' },
+  { id: 'counter_offer', label: 'Negotiating' },
+  { id: 'under_contract', label: 'Under contract / agreed' },
+  { id: 'closing', label: 'Closing / signing' },
+  { id: 'closed', label: 'Closed / leased' },
+];
+
 export function DealsBoard({
   deals,
   counts,
@@ -39,6 +54,7 @@ export function DealsBoard({
   phaseFilter,
   query,
   view,
+  hasLeases = false,
 }: {
   deals: Deal[];
   counts: Record<string, number>;
@@ -46,7 +62,10 @@ export function DealsBoard({
   phaseFilter: string;
   query: string;
   view: 'list' | 'board';
+  /** The firm runs lease deals too: stage names cover both. */
+  hasLeases?: boolean;
 }) {
+  const filters = hasLeases ? MIXED_FILTERS : FILTERS;
   const router = useRouter();
   const sp = useSearchParams();
   const [pending, start] = useTransition();
@@ -71,7 +90,7 @@ export function DealsBoard({
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
           <Tab label="All" count={total} active={phaseFilter === 'all'} onClick={() => setParam('phase', null)} />
-          {FILTERS.map((f) => (
+          {filters.map((f) => (
             <Tab
               key={f.id}
               label={f.label}
@@ -127,7 +146,7 @@ export function DealsBoard({
             <div className="hidden grid-cols-[minmax(0,1fr)_170px_120px_110px] gap-4 border-b border-ink-100 px-5 py-2.5 text-xs font-medium text-ink-500 md:grid">
               <span>Deal</span>
               <span>Stage</span>
-              <span className="text-right">Price</span>
+              <span className="text-right">{hasLeases ? 'Price / rent' : 'Price'}</span>
               <span className="text-right">Updated</span>
             </div>
             <ul className="divide-y divide-ink-100">
@@ -143,7 +162,7 @@ export function DealsBoard({
                         <span className="block truncate text-sm font-medium text-ink-900">{dealTitle(d)}</span>
                         <span className="block truncate text-xs text-ink-500">
                           {[
-                            d.kind === 'seller' ? 'Listing' : 'Purchase',
+                            dealTerms(d).typeLabel,
                             d.client?.full_name && d.name ? d.name : null,
                             d._guest ? `Guest · ${d._hostFirm || 'another firm'}` : null,
                           ]
@@ -154,11 +173,11 @@ export function DealsBoard({
                     </span>
                     <span className="justify-self-end md:justify-self-start">
                       <Pill tone={d.phase === 'closed' ? 'green' : d.phase === 'under_contract' || d.phase === 'closing' ? 'dark' : 'neutral'}>
-                        {phaseLabelFor(d.phase, d.kind)}
+                        {phaseLabelFor(d.phase, d)}
                       </Pill>
                     </span>
                     <span className="hidden text-right text-sm tabular-nums text-ink-700 md:block">
-                      {d.agreed_price ? '$' + Number(d.agreed_price).toLocaleString() : '—'}
+                      {dealValueLabel(d) || '—'}
                     </span>
                     <span className="hidden text-right text-xs text-ink-500 md:block" suppressHydrationWarning>{timeAgo(d.updated_at)}</span>
                   </Link>
@@ -172,7 +191,7 @@ export function DealsBoard({
               <div key={p} className="w-[264px] shrink-0 rounded-2xl bg-ink-100/60 p-2.5">
                 <div className="mb-2 flex items-center justify-between px-1.5">
                   <span className="text-sm font-medium text-ink-700">
-                    {FILTERS.find((f) => f.id === p)?.label}
+                    {filters.find((f) => f.id === p)?.label}
                   </span>
                   <span className="text-xs text-ink-500">{(grouped[p] || []).length}</span>
                 </div>
@@ -185,14 +204,14 @@ export function DealsBoard({
                           <div className="min-w-0">
                             <div className="truncate text-sm font-medium text-ink-900">{dealTitle(d)}</div>
                             <div className="truncate text-xs text-ink-500">
-                              {d.kind === 'seller' ? 'Listing' : 'Purchase'}
+                              {dealTerms(d).typeLabel}
                               {d._guest ? ' · Guest' : ''}
                             </div>
                           </div>
                         </div>
                         <div className="mt-2 flex items-center justify-between text-xs text-ink-500">
                           <span className="tabular-nums">
-                            {d.agreed_price ? '$' + Number(d.agreed_price).toLocaleString() : ''}
+                            {dealValueLabel(d) || ''}
                           </span>
                           <span suppressHydrationWarning>{timeAgo(d.updated_at)}</span>
                         </div>

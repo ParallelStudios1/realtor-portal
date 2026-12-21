@@ -5,6 +5,7 @@ import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { notify } from '@/lib/notify';
 import { escapeHtml } from '@/lib/email';
 import { isDealStaff } from '@/lib/staff';
+import { dealTerms, phaseLabelFor } from '@/lib/dealKind';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -101,7 +102,7 @@ export async function POST(
     const service = getSupabaseServiceRoleClient();
     const { data: deal } = await service
       .from('client_searches')
-      .select('id, firm_id, client_id, phase')
+      .select('id, firm_id, client_id, phase, kind, transaction_type, property_class')
       .eq('id', params.id)
       .maybeSingle();
     if (!deal) {
@@ -216,7 +217,9 @@ export async function POST(
     try {
       const siteUrl =
         process.env.SITE_URL || 'https://realtorportal.parallelstudios.co';
-      const addr = (house as any).address || 'the home';
+      const noun = dealTerms(deal as any).property;
+      const nextPhase = phaseLabelFor('awaiting_offer', deal as any);
+      const addr = (house as any).address || 'the ' + noun;
       if (isPrincipalClient) {
         // Client agreed → notify the assigned realtor.
         const { data: ctx } = await service
@@ -232,17 +235,17 @@ export async function POST(
           await notify({
             email: realtor?.email || null,
             phone: realtor?.phone || null,
-            subject: 'Action needed: your client picked a home - ' + addr,
+            subject: `Action needed: your client picked a ${noun} - ` + addr,
             text:
-              'Your client said this is the home they want:\n\n' +
+              `Your client said this is the ${noun} they want:\n\n` +
               addr +
-              '\n\nConfirm it on the deal to lock it in and move to Awaiting offer:\n' +
+              `\n\nConfirm it on the deal to lock it in and move to ${nextPhase}:\n` +
               dealUrl,
-            html: `<p>Your client said this is the home they want:</p><p><strong>${escapeHtml(
+            html: `<p>Your client said this is the ${noun} they want:</p><p><strong>${escapeHtml(
               addr
-            )}</strong></p><p>Confirm it on the deal to lock it in and move to <em>Awaiting offer</em>:</p><p><a href="${dealUrl}">Open the deal &rarr;</a></p>`,
+            )}</strong></p><p>Confirm it on the deal to lock it in and move to <em>${escapeHtml(nextPhase)}</em>:</p><p><a href="${dealUrl}">Open the deal &rarr;</a></p>`,
             sms_text:
-              'Your client picked a home: ' + addr + '. Confirm it: ' + dealUrl,
+              `Your client picked a ${noun}: ` + addr + '. Confirm it: ' + dealUrl,
           });
         }
       } else {
@@ -260,16 +263,16 @@ export async function POST(
           await notify({
             email: client?.email || null,
             phone: client?.phone || null,
-            subject: 'Your agent confirmed the home: ' + addr,
+            subject: `Your agent confirmed the ${noun}: ` + addr,
             text:
-              'Your agent confirmed the home for your deal:\n\n' +
+              `Your agent confirmed the ${noun} for your deal:\n\n` +
               addr +
               '\n\nView it: ' +
               homeUrl,
-            html: `<p>Your agent confirmed the home for your deal:</p><p><strong>${escapeHtml(
+            html: `<p>Your agent confirmed the ${noun} for your deal:</p><p><strong>${escapeHtml(
               addr
             )}</strong></p><p><a href="${homeUrl}">View it &rarr;</a></p>`,
-            sms_text: 'Your agent confirmed the home: ' + addr + ' - ' + homeUrl,
+            sms_text: `Your agent confirmed the ${noun}: ` + addr + ' - ' + homeUrl,
           });
         }
       }

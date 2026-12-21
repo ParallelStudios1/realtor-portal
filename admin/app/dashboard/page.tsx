@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
-import { phaseLabelFor } from '@/lib/dealKind';
+import { dealTerms, phaseLabelFor } from '@/lib/dealKind';
 import { PageHeader, Stat, Pill, Avatar, dealTitle } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +34,7 @@ export default async function DashboardHomePage() {
     supabase
       .from('client_searches')
       .select(
-        `id, name, phase, updated_at, kind,
+        `id, name, phase, updated_at, kind, transaction_type, property_class,
          client:users!client_searches_client_id_fkey ( id, full_name, email )`
       )
       .eq('firm_id', firmId)
@@ -165,10 +165,10 @@ export default async function DashboardHomePage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-ink-900">{dealTitle(d)}</span>
                       <span className="block truncate text-xs text-ink-500">
-                        {d.client?.full_name && d.name ? d.name : d.kind === 'seller' ? 'Listing' : 'Purchase'}
+                        {d.client?.full_name && d.name ? d.name : dealTerms(d).typeLabel}
                       </span>
                     </span>
-                    <Pill tone={d.phase === 'closed' ? 'green' : 'neutral'}>{phaseLabelFor(d.phase, d.kind)}</Pill>
+                    <Pill tone={d.phase === 'closed' ? 'green' : 'neutral'}>{phaseLabelFor(d.phase, d)}</Pill>
                   </Link>
                 </li>
               ))}

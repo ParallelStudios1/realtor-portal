@@ -2,7 +2,17 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
-import { phaseLabelFor } from '@/lib/dealKind';
+import {
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  formatTerm,
+  phaseLabelFor,
+  propertyFacts,
+  roleLabelFor,
+  type DealFlavor,
+} from '@/lib/dealKind';
 import { DealProgressTimeline } from '@/components/DealProgressTimeline';
 import { DealChat } from '@/components/DealChat';
 import { getDealChat } from '@/app/dashboard/deals/[id]/chatActions';
@@ -29,7 +39,7 @@ export default async function ClientHomePage() {
   const { data: searches } = await supabase
     .from('client_searches')
     .select(
-      'id, phase, subphase, kind, created_at, realtor_id, offer_house_id, house_agreed_at'
+      'id, phase, subphase, kind, transaction_type, property_class, created_at, realtor_id, offer_house_id, house_agreed_at'
     )
     .eq('client_id', me.user_id)
     .order('created_at', { ascending: false })
@@ -37,6 +47,9 @@ export default async function ClientHomePage() {
 
   const active = searches?.[0];
   const isSeller = (active as any)?.kind === 'seller';
+  const flavor: DealFlavor = (active as any) ?? null;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
 
   // DEALS YOU'RE A PARTICIPANT ON (not the principal client) - e.g. an added
   // co-buyer, attorney, lender. Previously these were invisible here because we
@@ -66,7 +79,7 @@ export default async function ClientHomePage() {
     const { data: md } = await svc
       .from('client_searches')
       .select(
-        `id, name, kind, phase,
+        `id, name, kind, transaction_type, property_class, phase,
          realtor:users!client_searches_realtor_id_fkey ( full_name, email ),
          firm:firms ( name, brand_color )`
       )
@@ -74,8 +87,6 @@ export default async function ClientHomePage() {
       .order('created_at', { ascending: false });
     memberDeals = (md || []) as any[];
   }
-  const prettyRole = (r: string | undefined) =>
-    (r || 'Party').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   // CLIENT ↔ REALTOR HOUSE AGREEMENT - the agreed home, shown prominently on
   // the client's home when either side has set it (BUYER deals only).
@@ -86,7 +97,7 @@ export default async function ClientHomePage() {
     (active as any).offer_house_id
       ? await supabase
           .from('houses')
-          .select('id, address, photo_url, list_price')
+          .select('id, address, photo_url, list_price, lease_rate, lease_rate_basis, lease_type, property_type, square_feet, bedrooms, bathrooms')
           .eq('id', (active as any).offer_house_id)
           .maybeSingle()
       : { data: null };
@@ -96,7 +107,7 @@ export default async function ClientHomePage() {
     isSeller && active
       ? await supabase
           .from('houses')
-          .select('id, address, photo_url, list_price, listing_status, mls_number')
+          .select('id, address, photo_url, list_price, listing_status, mls_number, lease_rate, lease_rate_basis, lease_type')
           .eq('search_id', active.id)
           .order('created_at', { ascending: false })
       : { data: [] as any[] };
@@ -108,7 +119,7 @@ export default async function ClientHomePage() {
       ? await supabase
           .from('listing_offers')
           .select(
-            'id, buyer_name, buyer_agent, amount, earnest_money, financing, status, offer_date, notes, created_at'
+            'id, buyer_name, buyer_agent, amount, earnest_money, financing, status, offer_date, notes, created_at, rate_basis, term_months'
           )
           .eq('search_id', active.id)
           .order('offer_date', { ascending: false, nullsFirst: false })
@@ -245,7 +256,7 @@ export default async function ClientHomePage() {
         if (!dt || Number.isNaN(dt.getTime())) return null;
         return {
           dateStr: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`,
-          label: `Tour: ${t.house?.address || 'home'}`,
+          label: `Tour: ${t.house?.address || terms.property}`,
           kind: 'tour' as const,
           time: dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
           at: dt.toISOString(),
@@ -271,7 +282,7 @@ export default async function ClientHomePage() {
                     {d.name || d.realtor?.full_name || d.firm?.name || 'Deal'}
                   </div>
                   <div className="mt-0.5 text-xs text-ink-500">
-                    {prettyRole(roleBySearch.get(d.id))}
+                    {roleLabelFor(roleBySearch.get(d.id), d)}
                     {d.firm?.name ? ` · ${d.firm.name}` : ''}
                   </div>
                 </div>
@@ -282,7 +293,7 @@ export default async function ClientHomePage() {
                     color: (d.firm?.brand_color as string) || accent,
                   }}
                 >
-                  {phaseLabelFor(d.phase, d.kind)}
+                  {phaseLabelFor(d.phase, d)}
                 </span>
               </Link>
             </li>
@@ -301,7 +312,7 @@ export default async function ClientHomePage() {
         </h1>
         {active && (
           <p className="mt-1 text-sm text-ink-500">
-            {isSeller ? 'Selling your home' : 'Buying a home'}
+            {clientHeadline(flavor)}
             {realtor ? ` with ${realtor.full_name || realtor.email}` : ''}
           </p>
         )}
@@ -356,6 +367,7 @@ export default async function ClientHomePage() {
               phase={active.phase}
               subphase={(active as any).subphase ?? null}
               kind={(active as any).kind ?? null}
+              flavor={flavor}
               brandColor={brandColor}
               phaseLabels={phaseLabels}
               phaseMessages={phaseMessages}
@@ -363,14 +375,22 @@ export default async function ClientHomePage() {
 
             {/* SELLER - the home(s) being sold. */}
             {isSeller && (
-              <Section title={(myListings || []).length > 1 ? 'Your listings' : 'Your home for sale'} flush>
+              <Section
+                title={
+                  (myListings || []).length > 1
+                    ? 'Your listings'
+                    : `Your ${terms.property} for ${t.lease ? 'lease' : 'sale'}`
+                }
+                flush
+              >
                 {(myListings || []).length === 0 ? (
                   <div className="px-5 pb-5">
                     <p className="text-sm text-ink-600">
-                      Add the home you&apos;re selling and your agent takes it from there — you&apos;ll see its
-                      status, showings and offers as things move. You can attach disclosures or photos now too.
+                      Add the {terms.property} you&apos;re {t.lease ? 'leasing' : 'selling'} and your agent takes it from
+                      there — you&apos;ll see its status, showings and {terms.offers} as things move. You can attach
+                      documents or photos now too.
                     </p>
-                    <SellerAddListing brandColor={brandColor} hasListings={false} />
+                    <SellerAddListing brandColor={brandColor} hasListings={false} flavor={flavor} />
                   </div>
                 ) : (
                   <>
@@ -387,7 +407,7 @@ export default async function ClientHomePage() {
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-sm font-medium text-ink-900">{h.address}</div>
                               <div className="mt-0.5 text-xs text-ink-500">
-                                {[listingStatusLabel(h.listing_status), h.list_price != null ? money(h.list_price) : null]
+                                {[listingStatusLabel(h.listing_status, flavor), ...propertyFacts(h, flavor).slice(0, 1)]
                                   .filter(Boolean)
                                   .join(' · ')}
                               </div>
@@ -402,7 +422,7 @@ export default async function ClientHomePage() {
                     </ul>
                     {(myListings as any[]).some((x) => x.mls_number) && <FmlsDisclaimer />}
                     <div className="border-t border-ink-100 px-5 py-4">
-                      <SellerAddListing brandColor={brandColor} hasListings={true} />
+                      <SellerAddListing brandColor={brandColor} hasListings={true} flavor={flavor} />
                     </div>
                   </>
                 )}
@@ -411,13 +431,21 @@ export default async function ClientHomePage() {
 
             {/* SELLER - offers the agent logged on the listing. */}
             {isSeller && (myOffers || []).length > 0 && (
-              <Section title="Offers on your home" count={(myOffers || []).length} description="Your agent manages these — talk to them about how you'd like to respond.">
+              <Section
+                title={`${terms.Offers} on your ${terms.property}`}
+                count={(myOffers || []).length}
+                description="Your agent manages these — talk to them about how you'd like to respond."
+              >
                 <ul className="-my-1 divide-y divide-ink-100">
                   {(myOffers as any[]).map((o) => (
                     <li key={o.id} className="py-3">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <div className="text-base font-semibold tabular-nums text-ink-900">
-                          {o.amount != null ? money(o.amount) : 'Offer'}
+                          {o.amount != null
+                            ? t.lease
+                              ? formatRent(o.amount, o.rate_basis || defaultRentBasis(flavor))
+                              : money(o.amount)
+                            : terms.Offer}
                         </div>
                         <span
                           className="rounded-full px-2 py-0.5 text-xs font-medium"
@@ -430,8 +458,8 @@ export default async function ClientHomePage() {
                         {[
                           o.buyer_name ? `From ${o.buyer_name}` : null,
                           o.buyer_agent ? `Agent: ${o.buyer_agent}` : null,
-                          o.financing || null,
-                          o.earnest_money != null ? `${money(o.earnest_money)} earnest` : null,
+                          t.lease ? formatTerm(o.term_months) : o.financing || null,
+                          o.earnest_money != null ? `${money(o.earnest_money)} ${t.lease ? 'deposit' : 'earnest'}` : null,
                           o.offer_date ? formatDateOnly(o.offer_date) : null,
                         ]
                           .filter(Boolean)
@@ -459,11 +487,13 @@ export default async function ClientHomePage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-medium" style={{ color: accent }}>
-                    The home you want
+                    {t.lease ? `The ${terms.property} you picked` : `The ${terms.property} you want`}
                   </div>
                   <div className="mt-0.5 truncate text-base font-semibold text-ink-900">{(agreedHouse as any).address}</div>
-                  {(agreedHouse as any).list_price ? (
-                    <div className="mt-0.5 text-sm text-ink-500">{money((agreedHouse as any).list_price)}</div>
+                  {propertyFacts(agreedHouse as any, flavor).length > 0 ? (
+                    <div className="mt-0.5 text-sm text-ink-500">
+                      {propertyFacts(agreedHouse as any, flavor).join(' · ')}
+                    </div>
                   ) : null}
                 </div>
                 <span aria-hidden className="text-ink-300">›</span>
@@ -487,12 +517,12 @@ export default async function ClientHomePage() {
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ink-300" />
                       <span className="min-w-0 flex-1 text-ink-600">
                         <span className="font-medium text-ink-900">{f.actor?.full_name || 'Your agent'}</span>{' '}
-                        {humanizeAction(f.action)}
+                        {humanizeAction(f.action, flavor)}
                         {f.target ? (
                           <>
                             {' '}
                             <span className="font-medium text-ink-800">
-                              {prettyTarget(f.action, f.target, (active as any)?.kind)}
+                              {prettyTarget(f.action, f.target, flavor)}
                             </span>
                           </>
                         ) : null}
@@ -566,7 +596,7 @@ export default async function ClientHomePage() {
                     return (
                       <li key={t.id} className="px-5 py-3">
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 truncate text-sm font-medium text-ink-900">{t.house?.address || 'A home'}</div>
+                          <div className="min-w-0 truncate text-sm font-medium text-ink-900">{t.house?.address || 'A ' + terms.property}</div>
                           <span
                             className={
                               'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ' +
@@ -613,17 +643,38 @@ function countdownLabel(d: Date): string {
   return `in ${weeks} week${weeks === 1 ? '' : 's'}`;
 }
 
-function humanizeAction(action: string): string {
+/** "Buying a home", "Leasing your space", … under the greeting. */
+function clientHeadline(f: DealFlavor): string {
+  const t = dealType(f);
+  const seller = t.side === 'seller';
+  switch (t.key) {
+    case 'com_sale':
+      return seller ? 'Selling your property' : 'Buying a property';
+    case 'res_lease':
+      return seller ? 'Leasing your rental' : 'Finding a rental';
+    case 'com_lease':
+      return seller ? 'Leasing your space' : 'Finding a space';
+    default:
+      return seller ? 'Selling your home' : 'Buying a home';
+  }
+}
+
+function humanizeAction(action: string, flavor: DealFlavor): string {
+  const noun = dealTerms(flavor).property;
   switch (action) {
     case 'deal_created':
       return 'started your deal';
     case 'phase_change':
     case 'phase_changed':
       return 'moved your deal to';
+    case 'deal_type_changed':
+      return 'set your deal up as';
     case 'house_added':
-      return 'added a home:';
+      return `added a ${noun}:`;
+    case 'house_updated':
+      return `updated the ${noun}:`;
     case 'house_agreed':
-      return 'confirmed the home:';
+      return `confirmed the ${noun}:`;
     case 'tour_confirmed':
       return 'confirmed a tour of';
     case 'tour_declined':
@@ -640,9 +691,11 @@ function humanizeAction(action: string): string {
     case 'deadline_reopened':
       return 'reopened:';
     case 'buyer_added':
-      return 'added buyer';
+      return 'added ' + roleLabelFor('buyer', flavor).toLowerCase();
     case 'seller_added':
-      return 'added seller';
+      return 'added ' + roleLabelFor('seller', flavor).toLowerCase();
+    case 'property_manager_added':
+      return 'added property manager';
     case 'participant_updated':
       return 'updated';
     case 'alert':
@@ -662,13 +715,14 @@ function humanizeAction(action: string): string {
   }
 }
 
-function prettyTarget(action: string, target: string, kind?: string | null) {
+function prettyTarget(action: string, target: string, flavor: DealFlavor) {
   if (action === 'deal_created' || action === 'deal_fell_through' || action === 'docusign_linked' || action === 'message') return '';
   if (action === 'phase_change' || action === 'phase_changed') {
-    // Kind-aware: a seller reads "moved your deal to Active · Listed",
-    // not the internal "Awaiting offer".
-    return phaseLabelFor(target, kind as any);
+    // Deal-aware: a seller reads "moved your deal to Active · Listed", a
+    // tenant "Lease drafting" — never the internal "Awaiting offer".
+    return phaseLabelFor(target, flavor);
   }
+  if (action === 'deal_type_changed') return target.toLowerCase();
   return target;
 }
 

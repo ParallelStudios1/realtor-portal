@@ -268,7 +268,7 @@ export function ToursClient({
             <table className="w-full text-sm">
               <thead className="border-b border-ink-200 bg-ink-50 text-left text-[13px] text-ink-500">
                 <tr>
-                  <th className="px-4 py-3">House</th>
+                  <th className="px-4 py-3">Property</th>
                   <th className="px-4 py-3">Client</th>
                   <th className="px-4 py-3">When</th>
                   <th className="px-4 py-3">Status</th>

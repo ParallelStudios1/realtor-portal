@@ -4,7 +4,7 @@ import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { ClientProfileActions } from './ClientProfileActions';
 import { formatDateOnly } from '@/lib/dates';
 import { LocalDateTime } from '@/components/LocalDateTime';
-import { phaseLabelFor } from '@/lib/dealKind';
+import { dealTerms, dealType, dealValueLabel, phaseLabelFor } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,7 +54,7 @@ export default async function ClientProfilePage({
   const { data: deals } = await supabase
     .from('client_searches')
     .select(
-      'id, kind, phase, name, agreed_price, closing_amount, offer_amount, counter_offer_amount, closing_date, created_at, updated_at'
+      'id, kind, transaction_type, property_class, phase, name, agreed_price, closing_amount, offer_amount, counter_offer_amount, closing_date, lease_rate, lease_rate_basis, created_at, updated_at'
     )
     .eq('client_id', params.id)
     .eq('firm_id', me.firm_id!)
@@ -157,12 +157,12 @@ export default async function ClientProfilePage({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">
-                      {d.name ||
-                        (d.kind === 'seller' ? 'Listing deal' : 'Buyer deal')}
+                      {d.name || dealTerms(d).typeLabel}
                     </div>
                     <div className="text-xs text-ink-500">
                       Started <LocalDateTime value={d.created_at} dateOptions={{}} />
-                      {d.closing_date && ' · Closing ' + formatDateOnly(d.closing_date)}
+                      {d.closing_date &&
+                        ' · ' + (dealType(d).lease ? 'Lease signing ' : 'Closing ') + formatDateOnly(d.closing_date)}
                     </div>
                   </div>
                   <span
@@ -171,11 +171,11 @@ export default async function ClientProfilePage({
                       (PHASE_TONE[d.phase as string] || PHASE_TONE.searching)
                     }
                   >
-                    {phaseLabelFor(d.phase, d.kind)}
+                    {phaseLabelFor(d.phase, d)}
                   </span>
-                  {d.agreed_price && (
+                  {dealValueLabel(d) && (
                     <span className="shrink-0 text-xs font-semibold text-ink-700">
-                      ${Number(d.agreed_price).toLocaleString()}
+                      {dealValueLabel(d)}
                     </span>
                   )}
                 </Link>

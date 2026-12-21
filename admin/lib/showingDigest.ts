@@ -160,10 +160,10 @@ export function renderShowingDigest(args: {
   }
 
   htmlParts.push(
-    `<p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">Feedback is shared anonymously to protect buyer privacy.</p>`
+    `<p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">Feedback is shared anonymously to protect the privacy of the people who toured.</p>`
   );
   htmlParts.push(`</div>`);
-  textParts.push('Feedback is shared anonymously to protect buyer privacy.');
+  textParts.push('Feedback is shared anonymously to protect the privacy of the people who toured.');
 
   return {
     html: htmlParts.join('\n'),

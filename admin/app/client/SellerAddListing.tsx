@@ -8,6 +8,7 @@ import {
   addSellerListingAction,
   prepareSellerListingUploads,
 } from './listingActions';
+import { dealTerms, dealType, type DealFlavor } from '@/lib/dealKind';
 
 /**
  * Seller self-service: add the home you're selling, with optional related
@@ -16,10 +17,17 @@ import {
 export function SellerAddListing({
   brandColor,
   hasListings,
+  flavor = null,
 }: {
   brandColor?: string | null;
   hasListings: boolean;
+  /** The deal: a landlord adds a rental or space with an asking rent. */
+  flavor?: DealFlavor;
 }) {
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const noun = terms.property;
+  const verb = t.lease ? 'leasing' : 'selling';
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState('');
   const [price, setPrice] = useState('');
@@ -92,7 +100,8 @@ export function SellerAddListing({
 
         const fd = new FormData();
         fd.set('address', address.trim());
-        fd.set('list_price', price);
+        if (t.lease) fd.set('lease_rate', price);
+        else fd.set('list_price', price);
         fd.set('photo_url', photo.trim());
         fd.set('bedrooms', beds);
         fd.set('bathrooms', baths);
@@ -103,13 +112,13 @@ export function SellerAddListing({
 
         const r = await addSellerListingAction(fd);
         if (!r || !r.ok) {
-          toast.show((r && (r as any).error) || 'Could not add the home.', {
+          toast.show((r && (r as any).error) || `Could not add the ${noun}.`, {
             variant: 'error',
           });
           return;
         }
         toast.show(
-          'Home added' +
+          terms.Property + ' added' +
             (r.docsAttached ? ` · ${r.docsAttached} doc(s) attached` : '') +
             '.',
           { variant: 'success' }
@@ -125,7 +134,7 @@ export function SellerAddListing({
         setFiles([]);
         router.refresh();
       } catch (e: any) {
-        toast.show(e?.message || 'Something went wrong adding the home.', {
+        toast.show(e?.message || `Something went wrong adding the ${noun}.`, {
           variant: 'error',
         });
       }
@@ -143,7 +152,7 @@ export function SellerAddListing({
         <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4">
           <path d="M10 4v12M4 10h12" strokeLinecap="round" />
         </svg>
-        {hasListings ? 'Add another home' : "Add the home you're selling"}
+        {hasListings ? `Add another ${noun}` : `Add the ${noun} you're ${verb}`}
       </button>
     );
   }
@@ -151,7 +160,7 @@ export function SellerAddListing({
   return (
     <div className="mt-3 space-y-3 rounded-xl border border-ink-200 bg-white p-4">
       <div className="text-sm font-semibold text-ink-900">
-        Add the home you&apos;re selling
+        Add the {noun} you&apos;re {verb}
       </div>
       <label className="block text-sm">
         <span className="label">Address</span>
@@ -163,21 +172,27 @@ export function SellerAddListing({
           autoFocus
         />
       </label>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={'grid grid-cols-2 gap-2 ' + (t.commercial ? '' : 'sm:grid-cols-4')}>
         <label className="block text-sm">
-          <span className="label">List price</span>
-          <input type="number" className="input mt-1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
+          <span className="label">
+            {t.lease ? (t.commercial ? 'Asking rent ($/SF/yr)' : 'Monthly rent') : 'List price'}
+          </span>
+          <input type="number" step={t.lease ? '0.01' : undefined} className="input mt-1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
         </label>
+        {!t.commercial && (
+          <>
+            <label className="block text-sm">
+              <span className="label">Beds</span>
+              <input type="number" className="input mt-1" value={beds} onChange={(e) => setBeds(e.target.value)} />
+            </label>
+            <label className="block text-sm">
+              <span className="label">Baths</span>
+              <input type="number" className="input mt-1" value={baths} onChange={(e) => setBaths(e.target.value)} />
+            </label>
+          </>
+        )}
         <label className="block text-sm">
-          <span className="label">Beds</span>
-          <input type="number" className="input mt-1" value={beds} onChange={(e) => setBeds(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="label">Baths</span>
-          <input type="number" className="input mt-1" value={baths} onChange={(e) => setBaths(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="label">Sq ft</span>
+          <span className="label">{t.commercial ? 'Size (SF)' : 'Sq ft'}</span>
           <input type="number" className="input mt-1" value={sqft} onChange={(e) => setSqft(e.target.value)} />
         </label>
       </div>
@@ -194,8 +209,10 @@ export function SellerAddListing({
       <div>
         <span className="label">Attach related documents (optional)</span>
         <p className="mt-0.5 text-[11px] text-ink-500">
-          Disclosures, survey, HOA papers, extra photos - anything about this
-          home. Your agent will see them on the deal.
+          {t.commercial
+            ? 'Floor plans, rent roll, surveys, extra photos'
+            : 'Disclosures, survey, HOA papers, extra photos'}{' '}
+          - anything about this {noun}. Your agent will see them on the deal.
         </p>
         <button
           type="button"
@@ -269,7 +286,7 @@ export function SellerAddListing({
           className="btn-primary disabled:opacity-50"
           style={{ backgroundColor: accent }}
         >
-          {pending ? 'Adding…' : 'Add home'}
+          {pending ? 'Adding…' : 'Add ' + noun}
         </button>
         <button type="button" onClick={() => setOpen(false)} className="btn-secondary">
           Cancel

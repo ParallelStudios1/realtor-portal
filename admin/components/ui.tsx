@@ -1,5 +1,11 @@
 import Link from 'next/link';
-import { DEAL_PHASES, phaseLabelFor } from '@/lib/dealKind';
+import {
+  DEAL_PHASES,
+  dealTerms,
+  phaseLabelFor,
+  roleLabelFor,
+  type DealFlavor,
+} from '@/lib/dealKind';
 
 /**
  * Small, shared building blocks so every screen speaks the same visual
@@ -125,12 +131,13 @@ export function Avatar({
  */
 export function PhaseTrack({
   phase,
-  kind,
+  flavor,
   accent = '#0F172A',
   showLabels = true,
 }: {
   phase: string | null | undefined;
-  kind: string | null | undefined;
+  /** The deal row (kind + transaction_type + property_class). */
+  flavor: DealFlavor;
   accent?: string;
   showLabels?: boolean;
 }) {
@@ -138,7 +145,7 @@ export function PhaseTrack({
   return (
     <div>
       <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="font-semibold text-ink-900">{phaseLabelFor(phase, kind as any)}</span>
+        <span className="font-semibold text-ink-900">{phaseLabelFor(phase, flavor)}</span>
         <span className="text-xs text-ink-500">
           Step {idx + 1} of {DEAL_PHASES.length}
         </span>
@@ -162,7 +169,7 @@ export function PhaseTrack({
                 (i === idx ? 'font-semibold text-ink-900' : i < idx ? 'text-ink-500' : 'text-ink-400')
               }
             >
-              {phaseLabelFor(p, kind as any)}
+              {phaseLabelFor(p, flavor)}
             </span>
           ))}
         </div>
@@ -225,21 +232,9 @@ export function TextLink({
   );
 }
 
-export function roleLabel(role: string | null | undefined): string {
-  switch (role) {
-    case 'co_realtor':
-      return 'Co-realtor';
-    case 'title_agent':
-      return 'Title agent';
-    case 'mortgage_broker':
-      return 'Mortgage broker';
-    case null:
-    case undefined:
-    case '':
-      return 'Party';
-    default:
-      return role.charAt(0).toUpperCase() + role.slice(1).replace(/_/g, ' ');
-  }
+/** Party role label; pass the deal so buyer/seller read as tenant/landlord on a lease. */
+export function roleLabel(role: string | null | undefined, deal?: DealFlavor): string {
+  return roleLabelFor(role, deal);
 }
 
 export function PageHeader({
@@ -299,16 +294,13 @@ export function Stat({
   );
 }
 
-/** Deal display name: the client, else the deal's own name, else its kind. */
+/** Deal display name: the client, else the deal's own name, else its type. */
 export function dealTitle(d: {
   name?: string | null;
   kind?: string | null;
+  transaction_type?: string | null;
+  property_class?: string | null;
   client?: { full_name?: string | null; email?: string | null } | null;
 }): string {
-  return (
-    d.client?.full_name ||
-    d.name ||
-    d.client?.email ||
-    (d.kind === 'seller' ? 'Listing' : 'Purchase')
-  );
+  return d.client?.full_name || d.name || d.client?.email || dealTerms(d).typeLabel;
 }

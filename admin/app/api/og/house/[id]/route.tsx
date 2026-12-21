@@ -1,5 +1,11 @@
 import { ImageResponse } from 'next/og';
 import { createClient } from '@supabase/supabase-js';
+import {
+  COMMERCIAL_PROPERTY_TYPES,
+  formatRent,
+  leaseTypeLabel,
+  propertyTypeLabel,
+} from '@/lib/dealKind';
 
 /**
  * GET /api/og/house/[id]
@@ -38,6 +44,10 @@ type HouseRow = {
   bathrooms: number | string | null;
   square_feet: number | null;
   photo_url: string | null;
+  property_type?: string | null;
+  lease_rate?: number | string | null;
+  lease_rate_basis?: string | null;
+  lease_type?: string | null;
 };
 
 type FirmRow = {
@@ -124,7 +134,7 @@ export async function GET(
     const { data: houseRow } = await supabase
       .from('houses')
       .select(
-        'id, firm_id, address, list_price, bedrooms, bathrooms, square_feet, photo_url'
+        'id, firm_id, address, list_price, bedrooms, bathrooms, square_feet, photo_url, property_type, lease_rate, lease_rate_basis, lease_type'
       )
       .eq('id', houseId)
       .maybeSingle();
@@ -153,9 +163,20 @@ export async function GET(
     DEFAULT_ACCENT;
 
   const address = house.address || 'Listing';
-  const price = formatPrice(house.list_price);
-  const beds = house.bedrooms ?? null;
-  const baths = house.bathrooms ?? null;
+  // A space or rental for lease shows its asking rent; commercial property
+  // shows its type and size instead of beds and baths.
+  const rent =
+    house.list_price == null && house.lease_rate != null
+      ? (formatRent(house.lease_rate, house.lease_rate_basis) || '') +
+        (house.lease_type ? ' ' + leaseTypeLabel(house.lease_type, true) : '')
+      : null;
+  const price = rent || formatPrice(house.list_price);
+  const commercial =
+    !!house.property_type &&
+    house.property_type !== 'land' &&
+    COMMERCIAL_PROPERTY_TYPES.some((t) => t.id === house!.property_type);
+  const beds = commercial ? null : house.bedrooms ?? null;
+  const baths = commercial ? null : house.bathrooms ?? null;
   const sqft = house.square_feet ?? null;
   const hasPhoto = !!(house.photo_url && house.photo_url.startsWith('http'));
 
@@ -308,6 +329,9 @@ export async function GET(
           </div>
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            {commercial && (
+              <Badge accent={accent}>{propertyTypeLabel(house.property_type)}</Badge>
+            )}
             {beds !== null && beds !== undefined && (
               <Badge accent={accent}>{`${beds} bed${beds === 1 ? '' : 's'}`}</Badge>
             )}
@@ -319,7 +343,7 @@ export async function GET(
             {sqft !== null && sqft !== undefined && (
               <Badge accent={accent}>{`${Number(sqft).toLocaleString(
                 'en-US'
-              )} sqft`}</Badge>
+              )} ${commercial ? 'SF' : 'sqft'}`}</Badge>
             )}
           </div>
         </div>

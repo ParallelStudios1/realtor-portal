@@ -5,11 +5,16 @@ import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { buildCalendarFeedUrl } from '@/lib/ics';
 import { formatDateOnly } from '@/lib/dates';
 import {
-  phaseLabelFor,
+  dealNumberRows,
+  dealTerms,
+  dealType,
+  formatRent,
   listingStatusLabel,
   isSellerKind,
   nextStepHintFor,
   phaseMessageFor,
+  propertyFacts,
+  sideLabelFor,
 } from '@/lib/dealKind';
 import { getDealAccess, filterVisibleDocuments } from '@/lib/dealAccess';
 import { DocumentList } from '@/components/DocumentList';
@@ -50,8 +55,11 @@ export default async function DealPage({
   const { data: deal } = await service
     .from('client_searches')
     .select(
-      `id, name, phase, kind, agreed_price, closing_amount, earnest_money,
-       commission_pct, contract_url, docusign_envelope_url, attorney_email, attorney_name,
+      `id, name, phase, kind, transaction_type, property_class, property_type,
+       agreed_price, closing_amount, earnest_money,
+       commission_pct, commission_amount, contract_url, docusign_envelope_url, attorney_email, attorney_name,
+       lease_rate, lease_rate_basis, lease_term_months, lease_start, lease_end, lease_type,
+       leased_sf, security_deposit, ti_allowance_psf, free_rent_months, rent_escalation_pct,
        attorney_phone, created_at, closing_date, offer_house_id, house_agreed_at,
        orchestrated_by, firm_id,
        firm:firms ( id, name, logo_url, brand_color, accent_color, tagline ),
@@ -179,8 +187,9 @@ export default async function DealPage({
   // ---- Data -------------------------------------------------------------
   const myEmail = (me.email || '').toLowerCase();
   const brand = d.firm?.brand_color || '#0F172A';
-  const kind = d.kind as string | null;
-  const isSeller = isSellerKind(kind as any);
+  const isSeller = isSellerKind(d);
+  const t = dealType(d);
+  const terms = dealTerms(d);
 
   // Preview shows exactly what the principal client sees.
   const viewer = preview
@@ -209,7 +218,8 @@ export default async function DealPage({
   let housesQuery = service
     .from('houses')
     .select(
-      'id, address, list_price, status, listing_status, photo_url, is_under_contract, mls_number, fmls_updated_at, bedrooms, bathrooms, square_feet'
+      'id, address, list_price, status, listing_status, photo_url, is_under_contract, mls_number, fmls_updated_at, bedrooms, bathrooms, square_feet, ' +
+        'property_type, units, building_class, cap_rate, clear_height_ft, loading_docks, lease_rate, lease_rate_basis, lease_type'
     )
     .eq('search_id', params.id);
   if (scopedHouseId) housesQuery = housesQuery.eq('id', scopedHouseId);
@@ -266,7 +276,7 @@ export default async function DealPage({
     addPerson({
       key: 'client',
       name: d.client.full_name || d.client.email,
-      role: isSeller ? 'Seller' : 'Buyer',
+      role: terms.clientRole,
       email: d.client.email,
       phone: d.client.phone,
       isYou: d.client.id === me.user_id,
@@ -283,8 +293,8 @@ export default async function DealPage({
   for (const p of parts) {
     addPerson({
       key: p.id,
-      name: p.external_name || p.external_email || roleLabel(p.role),
-      role: roleLabel(p.role),
+      name: p.external_name || p.external_email || roleLabel(p.role, d),
+      role: roleLabel(p.role, d),
       email: p.external_email,
       phone: p.external_phone,
       represents: p.represents,
@@ -317,15 +327,11 @@ export default async function DealPage({
     }));
 
   const myRole = preview
-    ? isSeller
-      ? 'Seller'
-      : 'Buyer'
+    ? terms.clientRole
     : access.isPrincipalClient
-      ? isSeller
-        ? 'Seller'
-        : 'Buyer'
+      ? terms.clientRole
       : access.participant
-        ? roleLabel(access.participant.role)
+        ? roleLabel(access.participant.role, d)
         : access.isAttorney
           ? 'Attorney'
           : 'Party';
@@ -336,13 +342,18 @@ export default async function DealPage({
     agreedHouse?.address ||
     (isSeller ? 'Your listing' : 'Your deal');
   const subtitleBits = [
-    isSeller ? 'Listing' : 'Purchase',
+    terms.typeLabel,
     d.name && d.name !== title ? d.name : null,
     agreedHouse && agreedHouse.address !== title ? agreedHouse.address : null,
   ].filter(Boolean);
 
-  const message = phaseMessageFor(d.phase, kind as any);
-  const nextHint = nextStepHintFor(d.phase, kind as any);
+  const message = phaseMessageFor(d.phase, d);
+  const nextHint = nextStepHintFor(d.phase, d);
+  // Numbers a party with financial access sees. Offers, counters, and the
+  // buyer's target are negotiation positions, so they stay with the team.
+  const numberRows = dealNumberRows(d, (iso) => formatDateOnly(iso), {
+    sqft: agreedHouse?.square_feet ?? null,
+  }).filter((r) => !['buyer_desired_offer', 'offer_amount', 'counter_offer_amount'].includes(r.key));
   const calendarFeed = buildCalendarFeedUrl(params.id);
   const legacySigning = d.docusign_envelope_url && (envelopes || []).length === 0;
 
@@ -404,13 +415,13 @@ export default async function DealPage({
             </div>
             {can.dates && d.closing_date ? (
               <div className="rounded-xl border border-ink-200 px-3.5 py-2 text-right">
-                <div className="text-xs text-ink-500">Closing</div>
+                <div className="text-xs text-ink-500">{terms.Closing}</div>
                 <div className="text-sm font-semibold text-ink-900">{formatDateOnly(d.closing_date)}</div>
               </div>
             ) : null}
           </div>
           <div className="mt-5">
-            <PhaseTrack phase={d.phase} kind={kind} accent={brand} />
+            <PhaseTrack phase={d.phase} flavor={d} accent={brand} />
           </div>
           {(message || nextHint) && (
             <p className="mt-4 text-sm leading-relaxed text-ink-600">
@@ -423,7 +434,7 @@ export default async function DealPage({
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             {agreedHouse && (
-              <Section title={isSeller ? 'The home' : 'Agreed home'}>
+              <Section title={isSeller ? 'The ' + terms.property : terms.agreedLabel}>
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                   <div className="h-28 w-full shrink-0 overflow-hidden rounded-xl bg-ink-100 sm:h-24 sm:w-36">
                     {agreedHouse.photo_url ? (
@@ -435,10 +446,16 @@ export default async function DealPage({
                     <div className="text-base font-semibold text-ink-900">{agreedHouse.address}</div>
                     <div className="mt-1 text-sm text-ink-500">
                       {[
-                        can.fin && d.agreed_price ? `Agreed at ${money(d.agreed_price)}` : money(agreedHouse.list_price),
-                        agreedHouse.bedrooms ? `${agreedHouse.bedrooms} bd` : null,
-                        agreedHouse.bathrooms ? `${agreedHouse.bathrooms} ba` : null,
-                        agreedHouse.square_feet ? `${Number(agreedHouse.square_feet).toLocaleString()} sq ft` : null,
+                        t.lease
+                          ? can.fin && d.lease_rate
+                            ? `Agreed at ${formatRent(d.lease_rate, d.lease_rate_basis)}`
+                            : propertyFacts(agreedHouse, d)[0] && agreedHouse.lease_rate != null
+                              ? propertyFacts(agreedHouse, d)[0]
+                              : null
+                          : can.fin && d.agreed_price
+                            ? `Agreed at ${money(d.agreed_price)}`
+                            : money(agreedHouse.list_price),
+                        ...propertyFacts(agreedHouse, d, { price: false }),
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -624,22 +641,18 @@ export default async function DealPage({
 
           <aside className="space-y-6">
             {can.fin && (
-              <Section title="Numbers">
-                {d.agreed_price == null &&
-                d.closing_amount == null &&
-                d.earnest_money == null &&
-                d.commission_pct == null &&
-                !d.contract_url ? (
-                  <p className="text-sm text-ink-500">Terms show up here once an offer is agreed.</p>
+              <Section title={t.lease ? 'Lease terms' : 'Numbers'}>
+                {numberRows.length === 0 && !d.contract_url ? (
+                  <p className="text-sm text-ink-500">
+                    {t.lease
+                      ? 'The rent and lease terms show up here once they are agreed.'
+                      : `Terms show up here once ${t.commercial ? 'a price' : 'an offer'} is agreed.`}
+                  </p>
                 ) : (
                   <dl className="-my-1 divide-y divide-ink-100">
-                    <KeyValue label="Agreed price" value={money(d.agreed_price)} />
-                    <KeyValue label="Closing amount" value={money(d.closing_amount)} />
-                    <KeyValue label="Earnest money" value={money(d.earnest_money)} />
-                    <KeyValue
-                      label="Commission"
-                      value={d.commission_pct != null ? d.commission_pct + '%' : null}
-                    />
+                    {numberRows.map((r) => (
+                      <KeyValue key={r.key} label={r.label} value={r.value} />
+                    ))}
                   </dl>
                 )}
                 {d.contract_url && (
@@ -649,7 +662,7 @@ export default async function DealPage({
                     rel="noopener noreferrer"
                     className="btn-secondary mt-4 w-full text-sm"
                   >
-                    View the contract
+                    {t.lease ? 'View the lease' : 'View the contract'}
                   </a>
                 )}
               </Section>
@@ -667,7 +680,7 @@ export default async function DealPage({
                       </div>
                       <div className="text-xs text-ink-500">
                         {p.role}
-                        {p.represents ? ` · ${p.represents} side` : ''}
+                        {p.represents ? ` · ${sideLabelFor(p.represents, d)}` : ''}
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
                         {p.email && !p.isYou && (
@@ -688,7 +701,7 @@ export default async function DealPage({
             </Section>
 
             {(houses || []).length > 0 && !(agreedHouse && (houses || []).length === 1) && (
-              <Section title={isSeller ? 'Listing' : 'Homes'} count={(houses || []).length} flush>
+              <Section title={isSeller ? 'Listing' : terms.Properties} count={(houses || []).length} flush>
                 <ul className="divide-y divide-ink-100 px-5 pb-2">
                   {((houses as any[]) || []).map((h) => (
                     <li key={h.id} className="flex items-center gap-3 py-3">
@@ -702,9 +715,9 @@ export default async function DealPage({
                         <div className="truncate text-sm font-medium text-ink-900">{h.address}</div>
                         <div className="text-xs text-ink-500">
                           {[
-                            money(h.list_price),
+                            ...propertyFacts(h, d),
                             isSeller
-                              ? listingStatusLabel(h.listing_status)
+                              ? listingStatusLabel(h.listing_status, d)
                               : agreedHouse?.id === h.id
                                 ? 'Agreed'
                                 : null,

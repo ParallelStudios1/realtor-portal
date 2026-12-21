@@ -39,17 +39,20 @@ export function UploadDocumentClient({
   searchId,
   clientId,
   redirectTo,
+  folders = FOLDERS as unknown as string[],
 }: {
   firmId: string;
   searchId: string;
   clientId?: string | null;
   redirectTo?: string;
+  /** Folders for this kind of deal (lib/dealKind documentFoldersFor). */
+  folders?: string[];
 }) {
   const supabase = getSupabaseBrowserClient();
   const router = useRouter();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [folder, setFolder] = useState<(typeof FOLDERS)[number]>('Contracts');
+  const [folder, setFolder] = useState<string>(folders[0] || 'General');
   const [pending, setPending] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -217,9 +220,9 @@ export function UploadDocumentClient({
         <select
           className="mt-1 w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-900 focus:outline-none focus:ring-2 focus:ring-ink-900/10"
           value={folder}
-          onChange={(e) => setFolder(e.target.value as any)}
+          onChange={(e) => setFolder(e.target.value)}
         >
-          {FOLDERS.map((f) => (
+          {folders.map((f) => (
             <option key={f}>{f}</option>
           ))}
         </select>

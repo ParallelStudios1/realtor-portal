@@ -11,6 +11,13 @@ export type ResoProperty = {
   ListingId?: string; // the MLS number agents type
   ListingKey?: string;
   StandardStatus?: string; // Active | Pending | Closed | ...
+  /** RESO: Residential, Residential Lease, Commercial Sale, Commercial Lease, Land, … */
+  PropertyType?: string;
+  /** RESO: Single Family Residence, Condominium, Office, Retail, Warehouse, … */
+  PropertySubType?: string;
+  /** On lease listings: the rent, and how often it's quoted. */
+  LeaseAmount?: number;
+  LeaseAmountFrequency?: string;
   ListPrice?: number;
   ClosePrice?: number;
   CloseDate?: string;
@@ -76,6 +83,15 @@ export type FmlsHousePayload = {
   hoa_frequency: string | null;
   /** The listing's public remarks — the human description. */
   notes: string | null;
+  /** Our property type id (office, retail, single_family, …), when known. */
+  property_type: string | null;
+  /** Lease listings: the asking rent and its basis (null basis = agent picks). */
+  lease_rate: number | null;
+  lease_rate_basis: 'month' | 'year' | 'sf_year' | 'sf_month' | null;
+  /** True when FMLS lists it for lease; false for sale. */
+  is_lease: boolean;
+  /** True for commercial property types. */
+  is_commercial: boolean;
 };
 
 export type FmlsLookupResult =

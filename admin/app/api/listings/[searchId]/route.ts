@@ -4,6 +4,7 @@ import {
   authorizeListingDeal,
   LISTING_STATUS_VALUES,
 } from '@/lib/listingApi';
+import { isRentBasis } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -16,7 +17,8 @@ export const runtime = 'nodejs';
  * PATCH /api/listings/[searchId]  body {
  *   house_id,
  *   patch: { listing_status?, list_price?, mls_number?, listed_at?,
- *            commission_pct?, sold_price?, sold_at? }
+ *            commission_pct?, sold_price?, sold_at?,
+ *            lease_rate?, lease_rate_basis? }            (lease listings)
  * }
  *   → { ok:true } | { ok:false, error }
  *
@@ -33,6 +35,8 @@ const PATCHABLE = [
   'commission_pct',
   'sold_price',
   'sold_at',
+  'lease_rate',
+  'lease_rate_basis',
 ] as const;
 
 export async function PATCH(
@@ -80,6 +84,28 @@ export async function PATCH(
         { ok: false, error: 'Invalid listing status.' },
         { status: 400 }
       );
+    }
+    if (
+      'lease_rate_basis' in update &&
+      update.lease_rate_basis != null &&
+      !isRentBasis(update.lease_rate_basis)
+    ) {
+      return NextResponse.json(
+        { ok: false, error: 'Pick how the rent is quoted.' },
+        { status: 400 }
+      );
+    }
+    for (const k of ['list_price', 'lease_rate', 'sold_price', 'commission_pct'] as const) {
+      if (update[k] !== undefined && update[k] !== null) {
+        const n = Number(update[k]);
+        if (!Number.isFinite(n) || n < 0) {
+          return NextResponse.json(
+            { ok: false, error: 'Amounts must be positive numbers.' },
+            { status: 400 }
+          );
+        }
+        update[k] = n;
+      }
     }
     // When marked sold, default the sold date to today if not given
     // (same behavior as the web server action).

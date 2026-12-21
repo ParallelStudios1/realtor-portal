@@ -8,6 +8,7 @@ import {
   addImportantDateAction,
   addParticipantAction,
   createNewDealAction,
+  editHouseAction,
   goUnderContractAction,
   linkDocusignAction,
   massAddPartiesAction,
@@ -20,13 +21,32 @@ import {
   sendAlertAction,
   setAttorneyAction,
   updateDealFinancialsAction,
+  updateDealTypeAction,
   updatePhaseAction,
   type PartyRole,
 } from './actions';
 import { useToast } from '@/components/Toast';
 import { getSupabaseBrowserClient } from '@/lib/supabaseBrowser';
 import { defaultPartyPermissions } from '@/lib/partyPermissions';
-import { phaseLabelFor } from '@/lib/dealKind';
+import {
+  COMMERCIAL_PROPERTY_TYPES,
+  LEASE_TYPES,
+  RENT_BASES,
+  RESIDENTIAL_PROPERTY_TYPES,
+  contractStepFor,
+  datePresetsFor,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  leaseEndFrom,
+  phaseLabelFor,
+  roleLabelFor,
+  sideLabelFor,
+  totalLeaseValue,
+  type DealFlavor,
+} from '@/lib/dealKind';
+import { DealTypePicker, type DealTypeValue } from '@/components/DealTypePicker';
 
 type Teammate = { id: string; full_name: string | null; email: string | null };
 
@@ -42,7 +62,8 @@ type Action =
   | 'participant'
   | 'mass_invite'
   | 'under_contract'
-  | 'new_deal';
+  | 'new_deal'
+  | 'deal_type';
 
 const PHASES = [
   { id: 'searching', label: 'Searching' },
@@ -54,16 +75,30 @@ const PHASES = [
   { id: 'closed', label: 'Closed' },
 ] as const;
 
-const DATE_PRESETS = [
-  'Closing day',
-  'Appraisal due',
-  'Inspection',
-  'Earnest money due',
-  'Mortgage commitment',
-  'Final walkthrough',
-  'Open house',
-  'Custom',
-];
+/** Lease terms and the extra numbers a deal carries (migration 0076). */
+export type DealNumbersInput = {
+  offer_amount?: number | null;
+  counter_offer_amount?: number | null;
+  agreed_price: number | null;
+  closing_amount: number | null;
+  earnest_money: number | null;
+  commission_pct: number | null;
+  commission_amount?: number | null;
+  contract_url: string | null;
+  notes: string | null;
+  closing_date?: string | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
+  lease_term_months?: number | null;
+  lease_start?: string | null;
+  lease_end?: string | null;
+  lease_type?: string | null;
+  leased_sf?: number | null;
+  security_deposit?: number | null;
+  ti_allowance_psf?: number | null;
+  free_rent_months?: number | null;
+  rent_escalation_pct?: number | null;
+};
 
 export function ClientDetailActions({
   clientId,
@@ -71,6 +106,7 @@ export function ClientDetailActions({
   searchId,
   currentPhase,
   dealKind,
+  deal,
   financials,
   teammates,
   houses,
@@ -86,20 +122,33 @@ export function ClientDetailActions({
   // The host deal's own side ('buyer' | 'seller' | 'both'). Used to default
   // the co-realtor "Represents" selector to the OPPOSITE side.
   dealKind?: string | null;
-  financials: {
-    agreed_price: number | null;
-    closing_amount: number | null;
-    earnest_money: number | null;
-    commission_pct: number | null;
-    contract_url: string | null;
-    notes: string | null;
-  };
+  /** The deal's type: kind + transaction_type + property_class (+ property_type). */
+  deal?: {
+    kind?: string | null;
+    transaction_type?: string | null;
+    property_class?: string | null;
+    property_type?: string | null;
+  } | null;
+  financials: DealNumbersInput;
   teammates: Teammate[];
-  // The deal's houses - used by the under-contract "which house?" picker and
-  // the convergence capture. Optional so legacy callers keep working.
-  houses?: Array<{ id: string; address: string }>;
+  // The deal's houses - used by the under-contract "which house?" picker,
+  // the convergence capture, and Edit. Optional so legacy callers keep working.
+  houses?: Array<{ id: string; address: string } & Record<string, any>>;
 }) {
+  // Older callers pass only dealKind; that reads as a residential sale.
+  const flavor: DealFlavor = deal ?? { kind: dealKind ?? null };
   const [open, setOpen] = useState<Action | null>(null);
+  // Edit a property: any button dispatches `rp:edit-house` with its id.
+  const [editHouseId, setEditHouseId] = useState<string | null>(null);
+  const editHouse = editHouseId ? (houses || []).find((h) => h.id === editHouseId) || null : null;
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const id = (e as CustomEvent).detail as string | undefined;
+      if (id) setEditHouseId(id);
+    };
+    window.addEventListener('rp:edit-house', handler);
+    return () => window.removeEventListener('rp:edit-house', handler);
+  }, []);
   const toast = useToast();
   const router = useRouter();
 
@@ -138,9 +187,14 @@ export function ClientDetailActions({
       {open === 'phase' && (
         <PhaseModal
           currentPhase={currentPhase}
-          dealKind={dealKind}
+          flavor={flavor}
           houses={houses}
           currentClosingAmount={financials.closing_amount}
+          currentLeaseRate={financials.lease_rate ?? null}
+          currentLeaseBasis={financials.lease_rate_basis ?? null}
+          currentLeaseStart={financials.lease_start ?? null}
+          currentOffer={financials.offer_amount ?? null}
+          currentCounter={financials.counter_offer_amount ?? null}
           onUnderContract={() => setOpen('under_contract')}
           onClose={close}
           onSubmit={async (phase, extras) => {
@@ -154,18 +208,41 @@ export function ClientDetailActions({
       {open === 'house' && (
         <HouseModal
           firmId={firmId}
-          isListing={dealKind === 'seller'}
+          flavor={flavor}
+          isListing={dealType(flavor).side === 'seller'}
           onClose={close}
           onSubmit={async (payload) => {
             const r = await addHouseAction(clientId, payload);
             if (!r.ok) return toast.show(r.error || 'Failed', { variant: 'error' });
-            done(dealKind === 'seller' ? 'Listing added.' : 'Home added.');
+            done(
+              dealType(flavor).side === 'seller'
+                ? 'Listing added.'
+                : dealTerms(flavor).Property + ' added.'
+            );
+          }}
+        />
+      )}
+
+      {editHouse && (
+        <HouseModal
+          firmId={firmId}
+          flavor={flavor}
+          isListing={dealType(flavor).side === 'seller'}
+          initial={editHouse}
+          onClose={() => setEditHouseId(null)}
+          onSubmit={async (payload) => {
+            const r = await editHouseAction(clientId, editHouse.id, payload);
+            if (!r.ok) return toast.show(r.error || 'Failed', { variant: 'error' });
+            toast.show('Saved.', { variant: 'success' });
+            setEditHouseId(null);
+            router.refresh();
           }}
         />
       )}
 
       {open === 'date' && (
         <DateModal
+          flavor={flavor}
           onClose={close}
           onSubmit={async (payload) => {
             const r = await addImportantDateAction(clientId, payload);
@@ -178,6 +255,7 @@ export function ClientDetailActions({
       {open === 'financials' && (
         <FinancialsModal
           initial={financials}
+          flavor={flavor}
           onClose={close}
           onSubmit={async (payload) => {
             const r = await updateDealFinancialsAction(clientId, payload);
@@ -234,7 +312,8 @@ export function ClientDetailActions({
       {open === 'participant' && (
         <ParticipantModal
           clientId={clientId}
-          dealKind={dealKind}
+          dealKind={dealType(flavor).side}
+          flavor={flavor}
           houses={houses}
           onClose={close}
           onSubmit={async (payload) => {
@@ -312,6 +391,7 @@ export function ClientDetailActions({
 
       {open === 'mass_invite' && (
         <MassInviteModal
+          flavor={flavor}
           onClose={close}
           onSubmitRows={async (rows) => {
             const r = await massAddPartiesAction(clientId, { rows });
@@ -331,9 +411,10 @@ export function ClientDetailActions({
 
       {open === 'new_deal' && (
         <NewDealModal
+          flavor={flavor}
           onClose={close}
           onSubmit={async (payload) => {
-            const r = await createNewDealAction(clientId, payload);
+            const r = await createNewDealAction(clientId, payload as any);
             if (!r.ok)
               return toast.show(r.error || 'Failed', { variant: 'error' });
             // Jump to the new deal workspace directly.
@@ -351,12 +432,33 @@ export function ClientDetailActions({
       {open === 'under_contract' && (
         <UnderContractModal
           houses={houses}
-          dealKind={dealKind}
+          flavor={flavor}
+          currentDeposit={
+            dealType(flavor).lease ? financials.security_deposit ?? null : financials.earnest_money
+          }
+          currentLeaseStart={financials.lease_start ?? null}
           onClose={close}
           onSubmit={async (payload) => {
             const r = await goUnderContractAction(clientId, payload);
             if (!r.ok) return toast.show(r.error || 'Failed', { variant: 'error' });
-            done('Under contract - every party was notified.');
+            done(contractStepFor(flavor).doneToast);
+          }}
+        />
+      )}
+
+      {open === 'deal_type' && (
+        <DealTypeModal
+          initial={{
+            kind: dealType(flavor).side,
+            transaction_type: dealType(flavor).lease ? 'lease' : 'sale',
+            property_class: dealType(flavor).commercial ? 'commercial' : 'residential',
+            property_type: (deal as any)?.property_type ?? null,
+          }}
+          onClose={close}
+          onSubmit={async (v) => {
+            const r = await updateDealTypeAction(clientId, v);
+            if (!r.ok) return toast.show(r.error || 'Failed', { variant: 'error' });
+            done('Deal type updated.');
           }}
         />
       )}
@@ -517,17 +619,27 @@ const inputCls =
 
 function PhaseModal({
   currentPhase,
-  dealKind,
+  flavor,
   houses,
   currentClosingAmount,
+  currentLeaseRate,
+  currentLeaseBasis,
+  currentLeaseStart,
+  currentOffer,
+  currentCounter,
   onUnderContract,
   onClose,
   onSubmit,
 }: {
   currentPhase: string;
-  dealKind?: string | null;
+  flavor: DealFlavor;
   houses?: Array<{ id: string; address: string }>;
   currentClosingAmount?: number | null;
+  currentLeaseRate?: number | null;
+  currentLeaseBasis?: string | null;
+  currentLeaseStart?: string | null;
+  currentOffer?: number | null;
+  currentCounter?: number | null;
   onUnderContract: () => void;
   onClose: () => void;
   onSubmit: (
@@ -539,10 +651,16 @@ function PhaseModal({
       closing_date?: string | null;
       closed_message?: string | null;
       offer_house_id?: string | null;
+      lease_rate?: number | null;
+      lease_rate_basis?: string | null;
+      lease_start?: string | null;
     }
   ) => Promise<void>;
 }) {
   const houseList = houses || [];
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const isLease = t.lease;
   const [phase, setPhase] = useState(currentPhase);
   // Phase-specific extras. We only read out the field(s) relevant to the
   // chosen phase when we submit - keeping them all in state lets the user
@@ -555,15 +673,20 @@ function PhaseModal({
   const [closingDate, setClosingDate] = useState('');
   const [closingAmount, setClosingAmount] = useState('');
   const [closedMsg, setClosedMsg] = useState('');
+  // Leases: rent (in the deal's basis), its basis, and the start date.
+  const [basis, setBasis] = useState<string>(currentLeaseBasis || defaultRentBasis(flavor));
+  const [rent, setRent] = useState('');
+  const [leaseStart, setLeaseStart] = useState(currentLeaseStart || '');
   const [pending, start] = useTransition();
 
   const changed = phase !== currentPhase;
   const isUnderContract = phase === 'under_contract';
+  const label = (p: string) => phaseLabelFor(p, flavor);
 
   // NEVER ask for a number the deal already knows. When making an offer,
-  // the chosen house's list price is the obvious starting point; when
-  // closing, the latest agreed number (counter > offer > stored closing)
-  // is. Prefill only into EMPTY fields so nothing typed is overwritten.
+  // the chosen property's list price (or asking rent) is the obvious
+  // starting point; when closing, the latest agreed number is. Prefill only
+  // into EMPTY fields so nothing typed is overwritten.
   const supabasePrefill = getSupabaseBrowserClient();
   useEffect(() => {
     let alive = true;
@@ -571,11 +694,18 @@ function PhaseModal({
       if (phase !== 'offer_made' || !offerHouseId || offer) return;
       const { data } = await supabasePrefill
         .from('houses')
-        .select('list_price')
+        .select('list_price, lease_rate, lease_rate_basis')
         .eq('id', offerHouseId)
         .maybeSingle();
-      if (alive && data?.list_price != null && !offer) {
-        setOffer(String(data.list_price));
+      if (!alive || !data || offer) return;
+      const h = data as any;
+      if (isLease) {
+        if (h.lease_rate != null) {
+          setOffer(String(h.lease_rate));
+          if (h.lease_rate_basis) setBasis(h.lease_rate_basis);
+        }
+      } else if (h.list_price != null) {
+        setOffer(String(h.list_price));
       }
     })();
     return () => {
@@ -584,49 +714,78 @@ function PhaseModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, offerHouseId]);
   useEffect(() => {
-    if (
-      (phase === 'closing' || phase === 'closed') &&
-      !closingAmount &&
-      currentClosingAmount != null &&
-      currentClosingAmount > 0
-    ) {
+    if (phase !== 'closing' && phase !== 'closed') return;
+    if (isLease) {
+      if (!rent) {
+        const known = currentLeaseRate ?? currentCounter ?? currentOffer;
+        if (known != null && known > 0) setRent(String(known));
+      }
+    } else if (!closingAmount && currentClosingAmount != null && currentClosingAmount > 0) {
       setClosingAmount(String(currentClosingAmount));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   function buildExtras() {
+    const leaseBits = isLease ? { lease_rate_basis: basis } : {};
     if (phase === 'offer_made')
       return {
         offer_amount: offer ? Number(offer) : null,
         offer_house_id: offerHouseId || null,
+        ...leaseBits,
       };
     if (phase === 'counter_offer')
-      return { counter_offer_amount: counter ? Number(counter) : null };
+      return { counter_offer_amount: counter ? Number(counter) : null, ...leaseBits };
     if (phase === 'closing')
-      return {
-        closing_date: closingDate || null,
-        closing_amount: closingAmount ? Number(closingAmount) : null,
-      };
+      return isLease
+        ? {
+            closing_date: closingDate || null,
+            lease_rate: rent ? Number(rent) : null,
+            lease_start: leaseStart || null,
+            ...leaseBits,
+          }
+        : {
+            closing_date: closingDate || null,
+            closing_amount: closingAmount ? Number(closingAmount) : null,
+          };
     if (phase === 'closed')
-      return {
-        closing_amount: closingAmount ? Number(closingAmount) : null,
-        closed_message: closedMsg.trim() || null,
-      };
+      return isLease
+        ? {
+            lease_rate: rent ? Number(rent) : null,
+            closed_message: closedMsg.trim() || null,
+            ...leaseBits,
+          }
+        : {
+            closing_amount: closingAmount ? Number(closingAmount) : null,
+            closed_message: closedMsg.trim() || null,
+          };
     return undefined;
   }
 
-  // Mirror the server-side required-info rules so we disable the button (and
-  // show inline guidance) before the round-trip. `searching` needs nothing.
+  // Mirror the server-side required-info rules (lib/phaseRules) so we
+  // disable the button before the round-trip. `searching` needs nothing.
   let blocked = false;
   if (changed) {
     if (phase === 'offer_made') blocked = !offer || !offerHouseId;
     else if (phase === 'counter_offer') blocked = !counter;
-    else if (phase === 'closing') blocked = !closingDate || !closingAmount;
+    else if (phase === 'closing')
+      blocked = isLease ? !closingDate || !(rent || (currentLeaseRate ?? 0) > 0) : !closingDate || !closingAmount;
     else if (phase === 'closed')
-      blocked =
-        !closingAmount && (currentClosingAmount == null || currentClosingAmount <= 0);
+      blocked = isLease
+        ? !rent && !((currentLeaseRate ?? 0) > 0)
+        : !closingAmount && (currentClosingAmount == null || currentClosingAmount <= 0);
   }
+
+  const basisSelect = (
+    <select className={inputCls} value={basis} onChange={(e) => setBasis(e.target.value)} aria-label="Rent is quoted">
+      {RENT_BASES.map((b) => (
+        <option key={b.id} value={b.id}>
+          {b.label}
+        </option>
+      ))}
+    </select>
+  );
+  const moneyHint = isLease ? `Rent ${RENT_BASES.find((b) => b.id === basis)?.label || ''}.` : undefined;
 
   return (
     <Modal title="Update deal phase" onClose={onClose}>
@@ -651,9 +810,7 @@ function PhaseModal({
                 checked={selected}
                 onChange={() => setPhase(p.id)}
               />
-              <span className="font-medium text-ink-800">
-                {phaseLabelFor(p.id, dealKind as any)}
-              </span>
+              <span className="font-medium text-ink-800">{label(p.id)}</span>
               {p.id === currentPhase && (
                 <span className="ml-auto text-xs font-medium text-ink-500">
                   Current
@@ -668,25 +825,42 @@ function PhaseModal({
           info that phase needs; the server re-validates before writing. */}
       {phase === 'offer_made' && changed && (
         <div className="mt-4 space-y-3 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+          {isLease ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Proposed rent - required" hint="Goes on the deal and into the update everyone receives.">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={inputCls}
+                  value={offer}
+                  onChange={(e) => setOffer(e.target.value)}
+                  placeholder={t.commercial ? '28.50' : '2400'}
+                  autoFocus
+                />
+              </Field>
+              <Field label="Quoted">{basisSelect}</Field>
+            </div>
+          ) : (
+            <Field
+              label={(t.commercial ? 'LOI price' : 'Offer amount') + ' (USD) - required'}
+              hint="Goes on the deal record and into the update everyone receives."
+            >
+              <input
+                type="number"
+                className={inputCls}
+                value={offer}
+                onChange={(e) => setOffer(e.target.value)}
+                placeholder="425000"
+                autoFocus
+              />
+            </Field>
+          )}
           <Field
-            label="Offer amount (USD) - required"
-            hint="Goes on the deal record and into the update everyone receives."
-          >
-            <input
-              type="number"
-              className={inputCls}
-              value={offer}
-              onChange={(e) => setOffer(e.target.value)}
-              placeholder="425000"
-              autoFocus
-            />
-          </Field>
-          <Field
-            label="Which house is the offer on? - required"
+            label={`Which ${terms.property} is the ${terms.offer} for? - required`}
             hint={
               houseList.length === 0
-                ? 'Add a house to this deal first, then move to Offer made.'
-                : 'This becomes the deal’s agreed home.'
+                ? `Add a ${terms.property} to this deal first, then move to ${label('offer_made')}.`
+                : `This becomes the deal’s ${terms.agreedLabel.toLowerCase()}.`
             }
           >
             <select
@@ -694,7 +868,7 @@ function PhaseModal({
               value={offerHouseId}
               onChange={(e) => setOfferHouseId(e.target.value)}
             >
-              <option value="">Select a house…</option>
+              <option value="">Select a {terms.property}…</option>
               {houseList.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.address}
@@ -706,84 +880,160 @@ function PhaseModal({
       )}
       {phase === 'counter_offer' && changed && (
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
-          <Field label="Counter offer amount (USD) - required">
-            <input
-              type="number"
-              className={inputCls}
-              value={counter}
-              onChange={(e) => setCounter(e.target.value)}
-              placeholder="430000"
-              autoFocus
-            />
-          </Field>
+          {isLease ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Counter rent - required">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={inputCls}
+                  value={counter}
+                  onChange={(e) => setCounter(e.target.value)}
+                  placeholder={t.commercial ? '29.00' : '2450'}
+                  autoFocus
+                />
+              </Field>
+              <Field label="Quoted">{basisSelect}</Field>
+            </div>
+          ) : (
+            <Field label="Counter offer amount (USD) - required">
+              <input
+                type="number"
+                className={inputCls}
+                value={counter}
+                onChange={(e) => setCounter(e.target.value)}
+                placeholder="430000"
+                autoFocus
+              />
+            </Field>
+          )}
         </div>
       )}
       {isUnderContract && changed && (
         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50/60 p-3 text-xs">
           <p className="text-[11px] text-blue-900">
-            Under contract is handled by the full{' '}
-            <strong>Go under contract</strong> flow - it captures the house, key
-            dates (binding, earnest, due diligence, closing), the contract, and
-            the seller side, then emails everyone.
+            {label('under_contract')} is handled by the full{' '}
+            <strong>{terms.contractAction}</strong> flow - it captures the {terms.property}, the key
+            dates, the {isLease ? 'lease documents' : 'contract'}, and the {terms.otherRole.toLowerCase()}, then emails everyone.
           </p>
           <button
             type="button"
             onClick={onUnderContract}
             className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-ink-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-ink-700"
           >
-            Open “Go under contract”
+            Open “{terms.contractAction}”
           </button>
         </div>
       )}
       {phase === 'closing' && changed && (
-        <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
-          <Field
-            label="Closing date - required"
-            hint="Added as an Important Date for the deal."
-          >
-            <input
-              type="date"
-              className={inputCls}
-              value={closingDate}
-              onChange={(e) => setClosingDate(e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="Closing amount (USD) - required">
-            <input
-              type="number"
-              className={inputCls}
-              value={closingAmount}
-              onChange={(e) => setClosingAmount(e.target.value)}
-              placeholder="485000"
-            />
-          </Field>
-        </div>
+        isLease ? (
+          <div className="mt-4 space-y-3 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Lease signing date - required" hint="Added to the deal's key dates.">
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={closingDate}
+                  onChange={(e) => setClosingDate(e.target.value)}
+                  autoFocus
+                />
+              </Field>
+              <Field label={(t.commercial ? 'Commencement' : 'Move-in') + ' (optional)'}>
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={leaseStart}
+                  onChange={(e) => setLeaseStart(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Agreed rent - required" hint={moneyHint}>
+                <input
+                  type="number"
+                  step="0.01"
+                  className={inputCls}
+                  value={rent}
+                  onChange={(e) => setRent(e.target.value)}
+                  placeholder={currentLeaseRate != null ? String(currentLeaseRate) : t.commercial ? '28.50' : '2400'}
+                />
+              </Field>
+              <Field label="Quoted">{basisSelect}</Field>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
+            <Field
+              label="Closing date - required"
+              hint="Added as an Important Date for the deal."
+            >
+              <input
+                type="date"
+                className={inputCls}
+                value={closingDate}
+                onChange={(e) => setClosingDate(e.target.value)}
+                autoFocus
+              />
+            </Field>
+            <Field label="Closing amount (USD) - required">
+              <input
+                type="number"
+                className={inputCls}
+                value={closingAmount}
+                onChange={(e) => setClosingAmount(e.target.value)}
+                placeholder="485000"
+              />
+            </Field>
+          </div>
+        )
       )}
       {phase === 'closed' && changed && (
         <div className="mt-4 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
-          <Field
-            label="Final closing amount (USD) - required"
-            hint={
-              currentClosingAmount != null && currentClosingAmount > 0
-                ? 'Leave blank to keep the amount already on the deal.'
-                : 'The final sale price the deal closed at.'
-            }
-          >
-            <input
-              type="number"
-              className={inputCls}
-              value={closingAmount}
-              onChange={(e) => setClosingAmount(e.target.value)}
-              placeholder={
+          {isLease ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Agreed rent - required"
+                hint={
+                  currentLeaseRate != null && currentLeaseRate > 0
+                    ? 'Leave blank to keep the rent already on the deal.'
+                    : moneyHint
+                }
+              >
+                <input
+                  type="number"
+                  step="0.01"
+                  className={inputCls}
+                  value={rent}
+                  onChange={(e) => setRent(e.target.value)}
+                  placeholder={currentLeaseRate != null ? String(currentLeaseRate) : t.commercial ? '28.50' : '2400'}
+                />
+              </Field>
+              <Field label="Quoted">{basisSelect}</Field>
+            </div>
+          ) : (
+            <Field
+              label="Final closing amount (USD) - required"
+              hint={
                 currentClosingAmount != null && currentClosingAmount > 0
-                  ? String(currentClosingAmount)
-                  : '485000'
+                  ? 'Leave blank to keep the amount already on the deal.'
+                  : 'The final sale price the deal closed at.'
               }
-            />
-          </Field>
+            >
+              <input
+                type="number"
+                className={inputCls}
+                value={closingAmount}
+                onChange={(e) => setClosingAmount(e.target.value)}
+                placeholder={
+                  currentClosingAmount != null && currentClosingAmount > 0
+                    ? String(currentClosingAmount)
+                    : '485000'
+                }
+              />
+            </Field>
+          )}
           <Field
-            label="Closing wrap-up message (optional)"
+            label={(isLease ? 'Wrap-up message' : 'Closing wrap-up message') + ' (optional)'}
             hint="Sent to everyone on the deal - client, co-realtor, attorney, lender, etc."
           >
             <textarea
@@ -791,7 +1041,11 @@ function PhaseModal({
               className={inputCls}
               value={closedMsg}
               onChange={(e) => setClosedMsg(e.target.value)}
-              placeholder="Congrats again on closing 123 Main St! It's been a pleasure…"
+              placeholder={
+                isLease
+                  ? 'Congrats on the new lease! It has been a pleasure…'
+                  : "Congrats again on closing 123 Main St! It's been a pleasure…"
+              }
             />
           </Field>
         </div>
@@ -810,46 +1064,113 @@ function PhaseModal({
   );
 }
 
-function HouseModal({
+/** The fields a property form shows for this kind of deal and property type. */
+function houseFieldPlan(flavor: DealFlavor, propertyType: string | null | undefined) {
+  const t = dealType(flavor);
+  const pt = propertyType || '';
+  const c = t.commercial;
+  return {
+    beds: !c,
+    listPrice: !t.lease,
+    rent: t.lease,
+    leaseType: t.lease && c,
+    opex: t.lease && c,
+    units: c && ['multifamily', 'mixed_use', 'hospitality', 'self_storage'].includes(pt),
+    buildingClass: c && ['office', 'medical', 'retail', 'mixed_use'].includes(pt),
+    zoning: c && (!pt || ['land', 'industrial', 'flex', 'mixed_use', 'retail', 'special_purpose', 'other'].includes(pt)),
+    industrial: c && ['industrial', 'flex'].includes(pt),
+    parking: c && ['office', 'retail', 'medical', 'mixed_use', 'hospitality', 'flex'].includes(pt),
+    income: c && !t.lease && pt !== 'land',
+    yearLot: c,
+    sqftLabel: c ? (t.lease ? 'Space (SF)' : 'Building size (SF)') : 'Sq ft',
+  };
+}
+
+export type HousePayload = {
+  address: string;
+  list_price?: number | null;
+  listing_url?: string | null;
+  photo_url?: string | null;
+  notes?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  square_feet?: number | null;
+  mls_number?: string | null;
+  listing_status?: string | null;
+  listed_at?: string | null;
+  seller_realtor_name?: string | null;
+  seller_realtor_email?: string | null;
+  seller_realtor_firm?: string | null;
+  year_built?: number | null;
+  lot_acres?: number | null;
+  annual_taxes?: number | null;
+  hoa_fee?: number | null;
+  hoa_frequency?: string | null;
+  property_type?: string | null;
+  units?: number | null;
+  building_class?: string | null;
+  zoning?: string | null;
+  noi?: number | null;
+  cap_rate?: number | null;
+  occupancy_pct?: number | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
+  lease_type?: string | null;
+  opex_psf?: number | null;
+  parking_spaces?: number | null;
+  clear_height_ft?: number | null;
+  loading_docks?: number | null;
+};
+
+const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
+
+export function HouseModal({
   firmId,
+  flavor = null,
   isListing = false,
+  initial,
   onClose,
   onSubmit,
 }: {
   firmId: string;
-  /** Seller deal: this is the client's own listing. */
+  /** The deal (kind + transaction_type + property_class). */
+  flavor?: DealFlavor;
+  /** Seller/landlord deal: this is the client's own listing. */
   isListing?: boolean;
+  /** Edit mode: the property's current values. */
+  initial?: Record<string, any> | null;
   onClose: () => void;
-  onSubmit: (payload: {
-    address: string;
-    list_price?: number | null;
-    listing_url?: string | null;
-    photo_url?: string | null;
-    notes?: string | null;
-    bedrooms?: number | null;
-    bathrooms?: number | null;
-    square_feet?: number | null;
-    mls_number?: string | null;
-    listing_status?: string | null;
-    listed_at?: string | null;
-    seller_realtor_name?: string | null;
-    seller_realtor_email?: string | null;
-    seller_realtor_firm?: string | null;
-    year_built?: number | null;
-    lot_acres?: number | null;
-    annual_taxes?: number | null;
-    hoa_fee?: number | null;
-    hoa_frequency?: string | null;
-  }) => Promise<void>;
+  onSubmit: (payload: HousePayload) => Promise<void>;
 }) {
-  const [address, setAddress] = useState('');
-  const [listPrice, setListPrice] = useState('');
-  const [listingUrl, setListingUrl] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [notes, setNotes] = useState('');
-  const [bedrooms, setBedrooms] = useState('');
-  const [bathrooms, setBathrooms] = useState('');
-  const [sqft, setSqft] = useState('');
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const editing = !!initial;
+  const [address, setAddress] = useState(str(initial?.address));
+  const [listPrice, setListPrice] = useState(str(initial?.list_price));
+  const [listingUrl, setListingUrl] = useState(str(initial?.listing_url));
+  const [photoUrl, setPhotoUrl] = useState(str(initial?.photo_url));
+  const [notes, setNotes] = useState(str(initial?.notes));
+  const [bedrooms, setBedrooms] = useState(str(initial?.bedrooms));
+  const [bathrooms, setBathrooms] = useState(str(initial?.bathrooms));
+  const [sqft, setSqft] = useState(str(initial?.square_feet));
+  // Commercial facts and asking rent (migration 0076).
+  const [propertyType, setPropertyType] = useState(str(initial?.property_type ?? (flavor as any)?.property_type));
+  const [units, setUnits] = useState(str(initial?.units));
+  const [buildingClass, setBuildingClass] = useState(str(initial?.building_class));
+  const [zoning, setZoning] = useState(str(initial?.zoning));
+  const [noi, setNoi] = useState(str(initial?.noi));
+  const [capRate, setCapRate] = useState(str(initial?.cap_rate));
+  const [occupancy, setOccupancy] = useState(str(initial?.occupancy_pct));
+  const [rent, setRent] = useState(str(initial?.lease_rate));
+  const [rentBasis, setRentBasis] = useState(str(initial?.lease_rate_basis) || defaultRentBasis(flavor));
+  const [leaseType, setLeaseType] = useState(str(initial?.lease_type));
+  const [opex, setOpex] = useState(str(initial?.opex_psf));
+  const [parking, setParking] = useState(str(initial?.parking_spaces));
+  const [clearHeight, setClearHeight] = useState(str(initial?.clear_height_ft));
+  const [docks, setDocks] = useState(str(initial?.loading_docks));
+  const [yearBuilt, setYearBuilt] = useState(str(initial?.year_built));
+  const [lotAcres, setLotAcres] = useState(str(initial?.lot_acres));
   const [pending, start] = useTransition();
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   // FMLS autofill: type the listing number once, every field fills itself and
@@ -871,6 +1192,8 @@ function HouseModal({
   } | null>(null);
   const toast = useToast();
   const supabase = getSupabaseBrowserClient();
+  const plan = houseFieldPlan(flavor, propertyType);
+  const types = t.commercial ? COMMERCIAL_PROPERTY_TYPES : RESIDENTIAL_PROPERTY_TYPES;
 
   async function fillFromFmls() {
     if (!fmlsNum.trim()) return;
@@ -893,6 +1216,11 @@ function HouseModal({
       if (h.square_feet != null) setSqft(String(h.square_feet));
       if (h.photo_url) setPhotoUrl(h.photo_url);
       if (h.notes) setNotes(h.notes);
+      if (h.lease_rate != null) setRent(String(h.lease_rate));
+      if (h.lease_rate_basis) setRentBasis(h.lease_rate_basis);
+      if (h.property_type && types.some((x) => x.id === h.property_type)) setPropertyType(h.property_type);
+      if (h.year_built != null) setYearBuilt(String(h.year_built));
+      if (h.lot_acres != null) setLotAcres(String(h.lot_acres));
       setFmlsMeta({
         mls_number: h.mls_number,
         listing_status: h.listing_status ?? null,
@@ -936,67 +1264,131 @@ function HouseModal({
     }
   }
 
+  function buildPayload(): HousePayload {
+    // Only the fields this form shows are sent from state; FMLS facts that
+    // have no input here ride along from the lookup.
+    const visible: HousePayload = {
+      address: address.trim(),
+      listing_url: listingUrl.trim() || null,
+      photo_url: photoUrl.trim() || null,
+      notes: notes.trim() || null,
+      square_feet: numOrNull(sqft),
+    };
+    if (plan.listPrice) visible.list_price = numOrNull(listPrice);
+    if (plan.beds) {
+      visible.bedrooms = numOrNull(bedrooms);
+      visible.bathrooms = numOrNull(bathrooms);
+    }
+    visible.property_type = propertyType || null;
+    if (plan.rent) {
+      visible.lease_rate = numOrNull(rent);
+      visible.lease_rate_basis = rent.trim() ? rentBasis : null;
+    }
+    if (plan.leaseType) visible.lease_type = leaseType || null;
+    if (plan.opex) visible.opex_psf = numOrNull(opex);
+    if (plan.units) visible.units = numOrNull(units);
+    if (plan.buildingClass) visible.building_class = buildingClass.trim() || null;
+    if (plan.zoning) visible.zoning = zoning.trim() || null;
+    if (plan.industrial) {
+      visible.clear_height_ft = numOrNull(clearHeight);
+      visible.loading_docks = numOrNull(docks);
+    }
+    if (plan.parking) visible.parking_spaces = numOrNull(parking);
+    if (plan.income) {
+      visible.noi = numOrNull(noi);
+      visible.cap_rate = numOrNull(capRate);
+      visible.occupancy_pct = numOrNull(occupancy);
+    }
+    if (plan.yearLot) {
+      visible.year_built = numOrNull(yearBuilt);
+      visible.lot_acres = numOrNull(lotAcres);
+    }
+    return { ...(fmlsMeta ?? {}), ...visible };
+  }
+
+  const title = editing
+    ? 'Edit ' + (isListing ? 'listing' : terms.property)
+    : isListing
+      ? 'Add your listing'
+      : t.key === 'res_sale'
+        ? 'Add a home'
+        : 'Add a ' + terms.property;
+
   return (
-    <Modal title={isListing ? 'Add your listing' : 'Add a home'} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <div className="space-y-4">
-        <Field
-          label="FMLS number"
-          hint="Enter the listing number and every field below fills itself"
-        >
-          <div className="flex gap-2">
-            <input
-              className={inputCls}
-              value={fmlsNum}
-              onChange={(e) => setFmlsNum(e.target.value)}
-              placeholder="7412345"
-              inputMode="numeric"
-            />
-            <button
-              type="button"
-              onClick={fillFromFmls}
-              disabled={fmlsBusy || !fmlsNum.trim()}
-              className="shrink-0 rounded-lg bg-ink-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-ink-800 disabled:opacity-50"
-            >
-              {fmlsBusy ? 'Looking up…' : 'Auto-fill'}
-            </button>
-          </div>
-          {fmlsMeta && (
-            <p className="mt-1.5 text-xs text-ink-500">
-              FMLS# {fmlsMeta.mls_number}
-              {fmlsMeta.listing_status ? ` · ${fmlsMeta.listing_status}` : ''}
-              {fmlsMeta.seller_realtor_name
-                ? ` · Listed by ${fmlsMeta.seller_realtor_name}${fmlsMeta.seller_realtor_firm ? `, ${fmlsMeta.seller_realtor_firm}` : ''}`
-                : ''}
-              {[
-                fmlsMeta.year_built ? `Built ${fmlsMeta.year_built}` : null,
-                fmlsMeta.lot_acres != null ? `${fmlsMeta.lot_acres} acres` : null,
-                fmlsMeta.annual_taxes != null
-                  ? `Taxes $${Number(fmlsMeta.annual_taxes).toLocaleString()}/yr`
-                  : null,
-                fmlsMeta.hoa_fee != null
-                  ? `HOA $${Number(fmlsMeta.hoa_fee).toLocaleString()}${fmlsMeta.hoa_frequency ? `/${fmlsMeta.hoa_frequency.toLowerCase()}` : ''}`
-                  : null,
-              ]
-                .filter(Boolean)
-                .map((s) => ` · ${s}`)
-                .join('')}
-            </p>
-          )}
-        </Field>
+        {!editing && (
+          <Field
+            label="FMLS number"
+            hint="Enter the listing number and every field below fills itself"
+          >
+            <div className="flex gap-2">
+              <input
+                className={inputCls}
+                value={fmlsNum}
+                onChange={(e) => setFmlsNum(e.target.value)}
+                placeholder="7412345"
+                inputMode="numeric"
+              />
+              <button
+                type="button"
+                onClick={fillFromFmls}
+                disabled={fmlsBusy || !fmlsNum.trim()}
+                className="shrink-0 rounded-lg bg-ink-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-ink-800 disabled:opacity-50"
+              >
+                {fmlsBusy ? 'Looking up…' : 'Auto-fill'}
+              </button>
+            </div>
+            {fmlsMeta && (
+              <p className="mt-1.5 text-xs text-ink-500">
+                FMLS# {fmlsMeta.mls_number}
+                {fmlsMeta.listing_status ? ` · ${fmlsMeta.listing_status}` : ''}
+                {fmlsMeta.seller_realtor_name
+                  ? ` · Listed by ${fmlsMeta.seller_realtor_name}${fmlsMeta.seller_realtor_firm ? `, ${fmlsMeta.seller_realtor_firm}` : ''}`
+                  : ''}
+                {[
+                  fmlsMeta.year_built ? `Built ${fmlsMeta.year_built}` : null,
+                  fmlsMeta.lot_acres != null ? `${fmlsMeta.lot_acres} acres` : null,
+                  fmlsMeta.annual_taxes != null
+                    ? `Taxes $${Number(fmlsMeta.annual_taxes).toLocaleString()}/yr`
+                    : null,
+                  fmlsMeta.hoa_fee != null
+                    ? `HOA $${Number(fmlsMeta.hoa_fee).toLocaleString()}${fmlsMeta.hoa_frequency ? `/${fmlsMeta.hoa_frequency.toLowerCase()}` : ''}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .map((s) => ` · ${s}`)
+                  .join('')}
+              </p>
+            )}
+          </Field>
+        )}
         <Field label="Address">
           <input
             className={inputCls}
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="123 Main St, Atlanta GA"
+            placeholder={t.commercial && t.lease ? '200 Peachtree St NE, Suite 1400, Atlanta GA' : '123 Main St, Atlanta GA'}
           />
         </Field>
-        <Field label="Listing URL" hint="Optional - paste the Zillow, Redfin, or Realtor.com link for this property">
+        {t.commercial && (
+          <Field label="Property type">
+            <select className={inputCls} value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+              <option value="">Choose a type…</option>
+              {types.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Listing URL" hint="Optional - paste the listing link (Zillow, Redfin, LoopNet, Crexi, the MLS)">
           <input
             className={inputCls}
             value={listingUrl}
             onChange={(e) => setListingUrl(e.target.value)}
-            placeholder="https://www.zillow.com/homedetails/…"
+            placeholder="https://…"
           />
         </Field>
         <Field label="Photo">
@@ -1005,7 +1397,7 @@ function HouseModal({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={photoUrl}
-                alt="house"
+                alt="property"
                 className="h-16 w-20 rounded-lg object-cover ring-1 ring-ink-200"
               />
             ) : (
@@ -1032,83 +1424,165 @@ function HouseModal({
             placeholder="…or paste a photo URL"
           />
         </Field>
-        <div className="grid grid-cols-3 gap-2">
-          <Field label="Beds">
-            <input
-              type="number"
-              className={inputCls}
-              value={bedrooms}
-              onChange={(e) => setBedrooms(e.target.value)}
-              placeholder="3"
-            />
+        {plan.beds ? (
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="Beds">
+              <input type="number" className={inputCls} value={bedrooms} onChange={(e) => setBedrooms(e.target.value)} placeholder="3" />
+            </Field>
+            <Field label="Baths">
+              <input type="number" step="0.5" className={inputCls} value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} placeholder="2" />
+            </Field>
+            <Field label="Sq ft">
+              <input type="number" className={inputCls} value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder="1850" />
+            </Field>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={plan.sqftLabel}>
+              <input type="number" className={inputCls} value={sqft} onChange={(e) => setSqft(e.target.value)} placeholder={t.lease ? '4500' : '24000'} />
+            </Field>
+            {plan.units ? (
+              <Field label="Units">
+                <input type="number" className={inputCls} value={units} onChange={(e) => setUnits(e.target.value)} placeholder="24" />
+              </Field>
+            ) : plan.buildingClass ? (
+              <Field label="Building class">
+                <select className={inputCls} value={buildingClass} onChange={(e) => setBuildingClass(e.target.value)}>
+                  <option value="">—</option>
+                  <option value="A">Class A</option>
+                  <option value="B">Class B</option>
+                  <option value="C">Class C</option>
+                </select>
+              </Field>
+            ) : (
+              <Field label="Zoning">
+                <input className={inputCls} value={zoning} onChange={(e) => setZoning(e.target.value)} placeholder="C-2, M-1…" />
+              </Field>
+            )}
+          </div>
+        )}
+        {plan.units && plan.buildingClass && (
+          <Field label="Building class">
+            <select className={inputCls} value={buildingClass} onChange={(e) => setBuildingClass(e.target.value)}>
+              <option value="">—</option>
+              <option value="A">Class A</option>
+              <option value="B">Class B</option>
+              <option value="C">Class C</option>
+            </select>
           </Field>
-          <Field label="Baths">
-            <input
-              type="number"
-              step="0.5"
-              className={inputCls}
-              value={bathrooms}
-              onChange={(e) => setBathrooms(e.target.value)}
-              placeholder="2"
-            />
+        )}
+        {plan.zoning && (plan.units || plan.buildingClass) && (
+          <Field label="Zoning">
+            <input className={inputCls} value={zoning} onChange={(e) => setZoning(e.target.value)} placeholder="C-2, M-1…" />
           </Field>
-          <Field label="Sq ft">
-            <input
-              type="number"
-              className={inputCls}
-              value={sqft}
-              onChange={(e) => setSqft(e.target.value)}
-              placeholder="1850"
-            />
+        )}
+        {plan.industrial && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Clear height (ft)">
+              <input type="number" step="0.5" className={inputCls} value={clearHeight} onChange={(e) => setClearHeight(e.target.value)} placeholder="32" />
+            </Field>
+            <Field label="Loading docks">
+              <input type="number" className={inputCls} value={docks} onChange={(e) => setDocks(e.target.value)} placeholder="4" />
+            </Field>
+          </div>
+        )}
+        {plan.parking && (
+          <Field label="Parking spaces">
+            <input type="number" className={inputCls} value={parking} onChange={(e) => setParking(e.target.value)} placeholder="120" />
           </Field>
-        </div>
-        <Field label="List price (USD)">
-          <input
-            type="number"
-            className={inputCls}
-            value={listPrice}
-            onChange={(e) => setListPrice(e.target.value)}
-          />
-        </Field>
+        )}
+        {plan.yearLot && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Year built">
+              <input type="number" className={inputCls} value={yearBuilt} onChange={(e) => setYearBuilt(e.target.value)} placeholder="1998" />
+            </Field>
+            <Field label="Lot (acres)">
+              <input type="number" step="0.01" className={inputCls} value={lotAcres} onChange={(e) => setLotAcres(e.target.value)} placeholder="2.4" />
+            </Field>
+          </div>
+        )}
+        {plan.listPrice && (
+          <Field label={isListing ? 'List price (USD)' : t.commercial ? 'Asking price (USD)' : 'List price (USD)'}>
+            <input type="number" className={inputCls} value={listPrice} onChange={(e) => setListPrice(e.target.value)} />
+          </Field>
+        )}
+        {plan.income && (
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="NOI (USD/yr)">
+              <input type="number" className={inputCls} value={noi} onChange={(e) => setNoi(e.target.value)} placeholder="412000" />
+            </Field>
+            <Field label="Cap rate (%)">
+              <input type="number" step="0.01" className={inputCls} value={capRate} onChange={(e) => setCapRate(e.target.value)} placeholder="6.75" />
+            </Field>
+            <Field label="Occupancy (%)">
+              <input type="number" step="0.1" className={inputCls} value={occupancy} onChange={(e) => setOccupancy(e.target.value)} placeholder="94" />
+            </Field>
+          </div>
+        )}
+        {plan.rent && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={isListing ? 'Asking rent' : 'Rent'}>
+              <input type="number" step="0.01" className={inputCls} value={rent} onChange={(e) => setRent(e.target.value)} placeholder={t.commercial ? '28.50' : '2400'} />
+            </Field>
+            <Field label="Quoted">
+              <select className={inputCls} value={rentBasis} onChange={(e) => setRentBasis(e.target.value)}>
+                {RENT_BASES.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        )}
+        {(plan.leaseType || plan.opex) && (
+          <div className="grid grid-cols-2 gap-2">
+            {plan.leaseType && (
+              <Field label="Lease type">
+                <select className={inputCls} value={leaseType} onChange={(e) => setLeaseType(e.target.value)}>
+                  <option value="">—</option>
+                  {LEASE_TYPES.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {plan.opex && (
+              <Field label="OpEx / CAM ($/SF/yr)">
+                <input type="number" step="0.01" className={inputCls} value={opex} onChange={(e) => setOpex(e.target.value)} placeholder="9.75" />
+              </Field>
+            )}
+          </div>
+        )}
         <Field label="Notes / description">
           <textarea
             className={inputCls}
             rows={4}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Why is this a fit, what to flag, etc."
+            placeholder={t.commercial ? 'Highlights, tenancy, terms to flag…' : 'Why is this a fit, what to flag, etc.'}
           />
         </Field>
       </div>
       <PrimaryButton
         pending={pending}
-        disabled={!address}
-        onClick={() =>
-          start(() =>
-            onSubmit({
-              address: address.trim(),
-              list_price: listPrice ? Number(listPrice) : null,
-              listing_url: listingUrl.trim() || null,
-              photo_url: photoUrl.trim() || null,
-              notes: notes.trim() || null,
-              bedrooms: bedrooms ? Number(bedrooms) : null,
-              bathrooms: bathrooms ? Number(bathrooms) : null,
-              square_feet: sqft ? Number(sqft) : null,
-              ...(fmlsMeta ?? {}),
-            })
-          )
-        }
+        disabled={!address.trim()}
+        onClick={() => start(() => onSubmit(buildPayload()))}
       >
-        {isListing ? 'Add listing' : 'Add home'}
+        {editing ? 'Save changes' : isListing ? 'Add listing' : t.key === 'res_sale' ? 'Add home' : 'Add ' + terms.property}
       </PrimaryButton>
     </Modal>
   );
 }
 
 function DateModal({
+  flavor,
   onClose,
   onSubmit,
 }: {
+  flavor: DealFlavor;
   onClose: () => void;
   onSubmit: (payload: {
     label: string;
@@ -1119,7 +1593,8 @@ function DateModal({
     things_to_bring?: string | null;
   }) => Promise<void>;
 }) {
-  const [preset, setPreset] = useState(DATE_PRESETS[0]);
+  const presets = datePresetsFor(flavor);
+  const [preset, setPreset] = useState(presets[0]);
   const [customLabel, setCustomLabel] = useState('');
   const [date, setDate] = useState('');
   const [eventTime, setEventTime] = useState('');
@@ -1135,7 +1610,7 @@ function DateModal({
             value={preset}
             onChange={(e) => setPreset(e.target.value)}
           >
-            {DATE_PRESETS.map((p) => (
+            {presets.map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
@@ -1146,7 +1621,7 @@ function DateModal({
               className={inputCls}
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
-              placeholder="e.g. HOA approval deadline"
+              placeholder={dealType(flavor).commercial ? 'e.g. Zoning letter due' : 'e.g. HOA approval deadline'}
             />
           </Field>
         )}
@@ -1184,14 +1659,18 @@ function DateModal({
         </Field>
         <Field
           label="Things to bring (optional)"
-          hint="Especially useful for closing day."
+          hint={dealType(flavor).lease ? 'Especially useful for lease signing and move-in.' : 'Especially useful for closing day.'}
         >
           <textarea
             className={inputCls}
             rows={2}
             value={bring}
             onChange={(e) => setBring(e.target.value)}
-            placeholder="Driver's license, certified funds, contract copy…"
+            placeholder={
+              dealType(flavor).lease
+                ? 'Photo ID, the deposit, proof of insurance…'
+                : "Driver's license, certified funds, contract copy…"
+            }
           />
         </Field>
       </div>
@@ -1346,28 +1825,53 @@ function MessageModal({
   );
 }
 
-const PARTY_ROLES: { id: PartyRole; label: string; helper: string }[] = [
-  { id: 'buyer', label: 'Buyer', helper: 'Second buyer (spouse, partner, co-purchaser)' },
-  { id: 'seller', label: 'Seller', helper: 'For listing-side deals' },
-  { id: 'co_realtor', label: 'Co-realtor', helper: 'Another agent - your firm or a cross-firm co-op agent' },
-  { id: 'attorney', label: 'Attorney', helper: 'Closing / real-estate counsel' },
-  { id: 'inspector', label: 'Inspector', helper: 'Property inspector' },
-  { id: 'lender', label: 'Lender', helper: 'Mortgage lender' },
-  { id: 'mortgage_broker', label: 'Mortgage broker', helper: 'Loan broker' },
-  { id: 'appraiser', label: 'Appraiser', helper: 'Home appraiser' },
-  { id: 'title_agent', label: 'Title agent', helper: 'Title insurance / escrow' },
-  { id: 'other', label: 'Other', helper: 'Anyone else on the deal' },
-];
+/** Party roles worded for the deal: tenant/landlord on a lease, commercial helpers. */
+function partyRolesFor(flavor: DealFlavor): { id: PartyRole; label: string; helper: string }[] {
+  const t = dealType(flavor);
+  return [
+    {
+      id: 'buyer',
+      label: t.lease ? 'Tenant' : 'Buyer',
+      helper: t.lease
+        ? 'Another tenant on the lease (a co-tenant, partner, or guarantor)'
+        : 'Second buyer (spouse, partner, co-purchaser)',
+    },
+    {
+      id: 'seller',
+      label: t.lease ? 'Landlord' : 'Seller',
+      helper: t.lease ? 'The owner leasing the property' : 'For listing-side deals',
+    },
+    { id: 'co_realtor', label: 'Co-realtor', helper: 'Another agent - your firm or a cross-firm co-op agent' },
+    { id: 'attorney', label: 'Attorney', helper: t.lease ? 'Lease counsel' : 'Closing / real-estate counsel' },
+    {
+      id: 'inspector',
+      label: 'Inspector',
+      helper: t.commercial ? 'Property condition or environmental inspector' : 'Property inspector',
+    },
+    { id: 'lender', label: 'Lender', helper: t.commercial ? 'Commercial lender' : 'Mortgage lender' },
+    { id: 'mortgage_broker', label: 'Mortgage broker', helper: 'Loan broker' },
+    { id: 'appraiser', label: 'Appraiser', helper: t.commercial ? 'Commercial appraiser' : 'Home appraiser' },
+    { id: 'title_agent', label: 'Title agent', helper: 'Title insurance / escrow' },
+    { id: 'property_manager', label: 'Property manager', helper: 'Manages the property for the owner' },
+    {
+      id: 'other',
+      label: 'Other',
+      helper: t.commercial ? 'Surveyor, architect, contractor - anyone else on the deal' : 'Anyone else on the deal',
+    },
+  ];
+}
 
 function ParticipantModal({
   clientId,
   dealKind,
+  flavor,
   houses,
   onClose,
   onSubmit,
 }: {
   clientId: string;
   dealKind?: string | null;
+  flavor: DealFlavor;
   houses?: Array<{ id: string; address: string }>;
   onClose: () => void;
   onSubmit: (payload: {
@@ -1383,6 +1887,9 @@ function ParticipantModal({
     can_view_dates?: boolean;
   }) => Promise<void>;
 }) {
+  const PARTY_ROLES = partyRolesFor(flavor);
+  const terms = dealTerms(flavor);
+  const lease = dealType(flavor).lease;
   const [houseId, setHouseId] = useState<string>('');
   const [tab, setTab] = useState<'existing' | 'new'>('existing');
   const [role, setRole] = useState<PartyRole>('buyer');
@@ -1523,8 +2030,8 @@ function ParticipantModal({
                 }
               >
                 <option value="">Select a side…</option>
-                <option value="buyer">Buyer&apos;s side</option>
-                <option value="seller">Seller&apos;s side</option>
+                <option value="buyer">{lease ? 'Tenant' : 'Buyer'}&apos;s side</option>
+                <option value="seller">{lease ? 'Landlord' : 'Seller'}&apos;s side</option>
               </select>
             </Field>
           )}
@@ -1709,8 +2216,8 @@ function ParticipantModal({
               }
             >
               <option value="">Select a side…</option>
-              <option value="buyer">Buyer&apos;s side</option>
-              <option value="seller">Seller&apos;s side</option>
+              <option value="buyer">{lease ? 'Tenant' : 'Buyer'}&apos;s side</option>
+              <option value="seller">{lease ? 'Landlord' : 'Seller'}&apos;s side</option>
             </select>
           </Field>
         )}
@@ -1767,15 +2274,15 @@ function ParticipantModal({
           role === 'co_realtor') &&
           (houses?.length || 0) > 0 && (
             <Field
-              label="Which house is this for? (optional)"
-              hint="Scopes a seller, buyer, or co-realtor to one property - their dashboard shows exactly that home."
+              label={`Which ${terms.property} is this for? (optional)`}
+              hint={`Scopes them to one ${terms.property} - their view shows only that ${terms.property}.`}
             >
               <select
                 className={inputCls}
                 value={houseId}
                 onChange={(e) => setHouseId(e.target.value)}
               >
-                <option value="">All houses on this deal</option>
+                <option value="">All {terms.properties} on this deal</option>
                 {houses!.map((h) => (
                   <option key={h.id} value={h.id}>
                     {h.address}
@@ -1879,10 +2386,13 @@ export function ParticipantList({
   clientId,
   participants,
   searchId,
+  flavor,
 }: {
   clientId: string;
   participants: ParticipantRow[];
   searchId?: string;
+  /** The deal, so buyer/seller read as tenant/landlord on a lease. */
+  flavor?: DealFlavor;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -2033,10 +2543,7 @@ export function ParticipantList({
     <ul className="space-y-1">
       {live.map((p) => {
         const name = p.external_name || p.external_email || '-';
-        const role =
-          p.role === 'co_realtor'
-            ? 'Co-realtor'
-            : p.role.charAt(0).toUpperCase() + p.role.slice(1).replace(/_/g, ' ');
+        const role = roleLabelFor(p.role, flavor ?? null);
         const sees = [
           p.can_view_documents && 'documents',
           p.can_view_dates && 'dates',
@@ -2055,7 +2562,7 @@ export function ParticipantList({
               <div className="truncate text-sm font-medium text-ink-900">{name}</div>
               <div className="text-xs text-ink-500">
                 {role}
-                {p.represents ? ` · ${p.represents} side` : ''}
+                {p.represents ? ` · ${sideLabelFor(p.represents, flavor ?? null)}` : ''}
               </div>
               <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
                 {p.external_email && (
@@ -2125,6 +2632,7 @@ export function ParticipantList({
       {editing && (
         <EditPartyModal
           participant={editing}
+          flavor={flavor ?? null}
           onClose={() => setEditing(null)}
           onSave={async (patch) => {
             const r = await updateParticipantAction(clientId, editing.id, patch);
@@ -2161,10 +2669,12 @@ export function ParticipantList({
  */
 function EditPartyModal({
   participant,
+  flavor,
   onClose,
   onSave,
 }: {
   participant: ParticipantRow;
+  flavor: DealFlavor;
   onClose: () => void;
   onSave: (patch: {
     role?: PartyRole;
@@ -2177,6 +2687,7 @@ function EditPartyModal({
     can_view_dates?: boolean;
   }) => Promise<void>;
 }) {
+  const PARTY_ROLES = partyRolesFor(flavor);
   const [role, setRole] = useState<PartyRole>(participant.role as PartyRole);
   const [name, setName] = useState(participant.external_name || '');
   const [email, setEmail] = useState(participant.external_email || '');
@@ -2446,52 +2957,78 @@ function Chip({ children }: { children: React.ReactNode }) {
 }
 
 function NewDealModal({
+  flavor,
   onClose,
   onSubmit,
 }: {
+  flavor: DealFlavor;
   onClose: () => void;
-  onSubmit: (p: { kind: 'buyer' | 'seller'; name?: string }) => Promise<void>;
+  onSubmit: (p: DealTypeValue & { name?: string }) => Promise<void>;
 }) {
-  const [kind, setKind] = useState<'buyer' | 'seller'>('buyer');
+  // Start from this deal's property and transaction type; the side flips,
+  // since the usual "another deal" is the other half of a move (a seller
+  // who's also buying, a landlord who's also leasing elsewhere).
+  const t = dealType(flavor);
+  const [type, setType] = useState<DealTypeValue>({
+    kind: t.side === 'seller' ? 'buyer' : 'seller',
+    transaction_type: t.lease ? 'lease' : 'sale',
+    property_class: t.commercial ? 'commercial' : 'residential',
+    property_type: null,
+  });
   const [name, setName] = useState('');
   const [pending, start] = useTransition();
   return (
     <Modal title="Start another deal" onClose={onClose}>
       <p className="mb-3 text-xs text-ink-500">
-        Use this when the same client has multiple deals - e.g. a buyer who's
-        also selling, or a return client a year later.
+        Use this when the same client has multiple deals - a buyer who's also
+        selling, a tenant expanding into a second space, or a return client.
       </p>
-      <Field label="Type">
-        <div className="grid grid-cols-2 gap-2">
-          {(['buyer', 'seller'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKind(k)}
-              className={
-                'rounded-lg border px-3 py-2 text-sm font-semibold transition ' +
-                (kind === k
-                  ? 'border-ink-900 bg-ink-900 text-white'
-                  : 'border-ink-200 bg-white text-ink-700 hover:bg-ink-50')
-              }
-            >
-              {k === 'buyer' ? 'Buyer deal' : 'Listing'}
-            </button>
-          ))}
-        </div>
-      </Field>
-      <Field label="Name (optional)" hint="e.g. '2nd home - Marietta'. Defaults to the client name.">
-        <input
-          className={inputCls}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </Field>
+      <DealTypePicker value={type} onChange={setType} />
+      <div className="mt-3">
+        <Field label="Name (optional)" hint="e.g. '2nd home - Marietta' or 'Suite 300 expansion'. Defaults to the client name.">
+          <input
+            className={inputCls}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+      </div>
       <PrimaryButton
         pending={pending}
-        onClick={() => start(() => onSubmit({ kind, name: name.trim() || undefined }))}
+        onClick={() => start(() => onSubmit({ ...type, name: name.trim() || undefined }))}
       >
         Start deal
+      </PrimaryButton>
+    </Modal>
+  );
+}
+
+/** Change what kind of deal this is after it started. */
+function DealTypeModal({
+  initial,
+  onClose,
+  onSubmit,
+}: {
+  initial: DealTypeValue;
+  onClose: () => void;
+  onSubmit: (v: DealTypeValue) => Promise<void>;
+}) {
+  const [type, setType] = useState<DealTypeValue>(initial);
+  const [pending, start] = useTransition();
+  const changed =
+    type.kind !== initial.kind ||
+    type.transaction_type !== initial.transaction_type ||
+    type.property_class !== initial.property_class ||
+    (type.property_type || null) !== (initial.property_type || null);
+  return (
+    <Modal title="Deal type" onClose={onClose}>
+      <p className="mb-3 text-xs text-ink-500">
+        Phase names, the numbers you track, key dates, and what everyone on the
+        deal reads all follow the deal type. Nothing already entered is lost.
+      </p>
+      <DealTypePicker value={type} onChange={setType} />
+      <PrimaryButton pending={pending} disabled={!changed} onClick={() => start(() => onSubmit(type))}>
+        Save deal type
       </PrimaryButton>
     </Modal>
   );
@@ -2501,7 +3038,9 @@ function UnderContractModal({
   onClose,
   onSubmit,
   houses,
-  dealKind,
+  flavor,
+  currentDeposit,
+  currentLeaseStart,
 }: {
   onClose: () => void;
   onSubmit: (p: {
@@ -2510,6 +3049,7 @@ function UnderContractModal({
     earnest_money_amount?: number | null;
     due_diligence_end?: string | null;
     closing_date?: string | null;
+    lease_start?: string | null;
     contract_url?: string | null;
     message?: string;
     offer_house_id?: string | null;
@@ -2520,18 +3060,25 @@ function UnderContractModal({
     seller_realtor_firm?: string | null;
   }) => Promise<void>;
   houses?: Array<{ id: string; address: string }>;
-  dealKind?: string | null;
+  flavor: DealFlavor;
+  currentDeposit?: number | null;
+  currentLeaseStart?: string | null;
 }) {
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const step = contractStepFor(flavor);
   const [binding, setBinding] = useState('');
   const [earnest, setEarnest] = useState('');
-  const [earnestAmt, setEarnestAmt] = useState('');
+  const [earnestAmt, setEarnestAmt] = useState(currentDeposit != null ? String(currentDeposit) : '');
   const [diligence, setDiligence] = useState('');
+  const [leaseStart, setLeaseStart] = useState(currentLeaseStart ? String(currentLeaseStart).slice(0, 10) : '');
   const [closing, setClosing] = useState('');
   const [contract, setContract] = useState('');
   const [msg, setMsg] = useState('');
-  // Convergence capture (buyer deals): which house, and who's on the other side.
+  // Convergence capture (buyer/tenant deals): which property, and who's on
+  // the other side.
   const houseList = houses || [];
-  const isBuyer = dealKind !== 'seller';
+  const isBuyer = t.side !== 'seller';
   const [houseId, setHouseId] = useState<string>(
     houseList.length === 1 ? houseList[0].id : ''
   );
@@ -2541,14 +3088,14 @@ function UnderContractModal({
   const [agentEmail, setAgentEmail] = useState('');
   const [agentFirm, setAgentFirm] = useState('');
   const [pending, start] = useTransition();
-  // Only show the "who's selling this house?" capture for buyer deals that
-  // actually have candidate houses to choose from.
+  // Only show the "who's on the other side?" capture for buyer/tenant deals
+  // that actually have candidate properties to choose from.
   const showCapture = isBuyer && houseList.length > 0;
 
-  // The house record often already knows who's on the other side (typed in
-  // earlier, or auto-filled from FMLS: listing agent name/email/office and
-  // seller). Never make the agent retype it — prefill any EMPTY fields the
-  // moment a house is chosen.
+  // The property record often already knows who's on the other side (typed
+  // in earlier, or auto-filled from FMLS: listing agent name/email/office and
+  // owner). Never make the agent retype it — prefill any EMPTY fields the
+  // moment a property is chosen.
   const supabaseUc = getSupabaseBrowserClient();
   useEffect(() => {
     let alive = true;
@@ -2575,39 +3122,43 @@ function UnderContractModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [houseId]);
   return (
-    <Modal title="Going under contract" onClose={onClose}>
-      <p className="mb-3 text-xs text-ink-500">
-        We'll save these dates, store the contract, move the phase, and email
-        every party on the deal automatically.
-      </p>
+    <Modal title={step.title} onClose={onClose}>
+      <p className="mb-3 text-xs text-ink-500">{step.intro}</p>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Binding agreement">
+          <Field label={step.binding}>
             <input type="date" className={inputCls} value={binding} onChange={(e) => setBinding(e.target.value)} />
           </Field>
-          <Field label="Earnest money due">
+          <Field label={step.depositDue}>
             <input type="date" className={inputCls} value={earnest} onChange={(e) => setEarnest(e.target.value)} />
           </Field>
-          <Field label="Earnest amount (USD)">
-            <input type="number" className={inputCls} value={earnestAmt} onChange={(e) => setEarnestAmt(e.target.value)} placeholder="5000" />
+          <Field label={step.depositAmount}>
+            <input type="number" className={inputCls} value={earnestAmt} onChange={(e) => setEarnestAmt(e.target.value)} placeholder={t.lease ? (t.commercial ? '15000' : '2400') : '5000'} />
           </Field>
-          <Field label="Due diligence ends">
-            <input type="date" className={inputCls} value={diligence} onChange={(e) => setDiligence(e.target.value)} />
-          </Field>
-          <Field label="Closing day">
+          {step.diligence && (
+            <Field label={step.diligence}>
+              <input type="date" className={inputCls} value={diligence} onChange={(e) => setDiligence(e.target.value)} />
+            </Field>
+          )}
+          {step.start && (
+            <Field label={step.start}>
+              <input type="date" className={inputCls} value={leaseStart} onChange={(e) => setLeaseStart(e.target.value)} />
+            </Field>
+          )}
+          <Field label={step.closing}>
             <input type="date" className={inputCls} value={closing} onChange={(e) => setClosing(e.target.value)} />
           </Field>
         </div>
-        <Field label="Contract URL (PDF link or DocuSign)" hint="Anyone on the deal can click through to it from their email.">
+        <Field label={step.contractUrl} hint="Anyone on the deal can click through to it from their email.">
           <input type="url" className={inputCls} value={contract} onChange={(e) => setContract(e.target.value)} />
         </Field>
 
-        {/* Convergence capture - buyer deals only. Optional / skippable. */}
+        {/* Convergence capture - buyer/tenant deals only. Optional / skippable. */}
         {showCapture && (
           <div className="rounded-lg border border-ink-200 bg-ink-50/60 p-3">
             <Field
-              label="Which house?"
-              hint="Pick the property you're going under contract on - it gets marked under contract."
+              label={`Which ${terms.property}?`}
+              hint={`Pick the ${terms.property} this is for - it gets marked ${t.lease ? 'as the chosen ' + terms.property : 'under contract'}.`}
             >
               <select
                 className={inputCls}
@@ -2625,10 +3176,10 @@ function UnderContractModal({
             {houseId && (
               <div className="mt-3 space-y-3">
                 <p className="text-[13px] font-medium text-ink-500">
-                  Who's selling this house? (optional)
+                  {step.otherSideQuestion} (optional)
                 </p>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Listing agent name">
+                  <Field label={step.agentLabel + ' name'}>
                     <input
                       className={inputCls}
                       value={agentName}
@@ -2636,7 +3187,7 @@ function UnderContractModal({
                       placeholder="Jane Agent"
                     />
                   </Field>
-                  <Field label="Listing agent email">
+                  <Field label={step.agentLabel + ' email'}>
                     <input
                       type="email"
                       className={inputCls}
@@ -2645,7 +3196,7 @@ function UnderContractModal({
                       placeholder="jane@firm.com"
                     />
                   </Field>
-                  <Field label="Listing agent firm">
+                  <Field label={step.agentLabel + ' firm'}>
                     <input
                       className={inputCls}
                       value={agentFirm}
@@ -2655,27 +3206,27 @@ function UnderContractModal({
                   </Field>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Seller name">
+                  <Field label={step.partyLabel + ' name'}>
                     <input
                       className={inputCls}
                       value={sellerName}
                       onChange={(e) => setSellerName(e.target.value)}
-                      placeholder="Sam Seller"
+                      placeholder={t.lease ? 'Owner or company' : 'Sam Seller'}
                     />
                   </Field>
-                  <Field label="Seller email">
+                  <Field label={step.partyLabel + ' email'}>
                     <input
                       type="email"
                       className={inputCls}
                       value={sellerEmail}
                       onChange={(e) => setSellerEmail(e.target.value)}
-                      placeholder="sam@email.com"
+                      placeholder="owner@email.com"
                     />
                   </Field>
                 </div>
                 <p className="text-[11px] text-ink-400">
-                  We'll invite the listing agent (and seller, if given) to this
-                  one property only - they never see the buyer's other houses.
+                  We&apos;ll invite the {step.agentLabel.toLowerCase()} (and {step.partyLabel.toLowerCase()}, if given) to
+                  this one {terms.property} only - they never see your client&apos;s other {terms.properties}.
                 </p>
               </div>
             )}
@@ -2694,7 +3245,8 @@ function UnderContractModal({
               binding_date: binding || null,
               earnest_money_due: earnest || null,
               earnest_money_amount: earnestAmt ? Number(earnestAmt) : null,
-              due_diligence_end: diligence || null,
+              due_diligence_end: step.diligence ? diligence || null : null,
+              lease_start: step.start ? leaseStart || null : null,
               closing_date: closing || null,
               contract_url: contract.trim() || null,
               message: msg.trim() || undefined,
@@ -2713,7 +3265,7 @@ function UnderContractModal({
           )
         }
       >
-        Move to Under Contract & notify everyone
+        {step.submit}
       </PrimaryButton>
     </Modal>
   );
@@ -2722,14 +3274,17 @@ function UnderContractModal({
 type MassRow = { id: string; email: string; name: string; role: PartyRole };
 
 function MassInviteModal({
+  flavor,
   onClose,
   onSubmitRows,
 }: {
+  flavor: DealFlavor;
   onClose: () => void;
   onSubmitRows: (
     rows: Array<{ role: PartyRole; email: string; name?: string }>
   ) => Promise<void>;
 }) {
+  const PARTY_ROLES = partyRolesFor(flavor);
   const [rows, setRows] = useState<MassRow[]>([
     { id: crypto.randomUUID(), email: '', name: '', role: 'buyer' },
   ]);
@@ -2860,35 +3415,161 @@ function MassInviteModal({
 
 function FinancialsModal({
   initial,
+  flavor,
   onClose,
   onSubmit,
 }: {
-  initial: {
-    agreed_price: number | null;
-    closing_amount: number | null;
-    earnest_money: number | null;
-    commission_pct: number | null;
-    contract_url: string | null;
-    notes: string | null;
-  };
+  initial: DealNumbersInput;
+  flavor: DealFlavor;
   onClose: () => void;
-  onSubmit: (payload: {
-    agreed_price?: number | null;
-    closing_amount?: number | null;
-    earnest_money?: number | null;
-    commission_pct?: number | null;
-    contract_url?: string | null;
-    notes?: string | null;
-  }) => Promise<void>;
+  onSubmit: (payload: Record<string, any>) => Promise<void>;
 }) {
-  const [agreed, setAgreed] = useState(initial.agreed_price != null ? String(initial.agreed_price) : '');
-  const [closing, setClosing] = useState(initial.closing_amount != null ? String(initial.closing_amount) : '');
-  const [earnest, setEarnest] = useState(initial.earnest_money != null ? String(initial.earnest_money) : '');
-  const [commission, setCommission] = useState(initial.commission_pct != null ? String(initial.commission_pct) : '');
+  const t = dealType(flavor);
+  const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+  const [agreed, setAgreed] = useState(s(initial.agreed_price));
+  const [closing, setClosing] = useState(s(initial.closing_amount));
+  const [earnest, setEarnest] = useState(s(initial.earnest_money));
+  const [commission, setCommission] = useState(s(initial.commission_pct));
+  const [commissionFlat, setCommissionFlat] = useState(s(initial.commission_amount));
+  const [closingDate, setClosingDate] = useState(s(initial.closing_date).slice(0, 10));
   const [contractUrl, setContractUrl] = useState(initial.contract_url || '');
   const [notes, setNotes] = useState(initial.notes || '');
+  // Lease terms.
+  const [rent, setRent] = useState(s(initial.lease_rate));
+  const [basis, setBasis] = useState(initial.lease_rate_basis || defaultRentBasis(flavor));
+  const [term, setTerm] = useState(s(initial.lease_term_months));
+  const [leaseStart, setLeaseStart] = useState(s(initial.lease_start).slice(0, 10));
+  const [leaseEnd, setLeaseEnd] = useState(s(initial.lease_end).slice(0, 10));
+  const [leaseType, setLeaseType] = useState(initial.lease_type || '');
+  const [leasedSf, setLeasedSf] = useState(s(initial.leased_sf));
+  const [deposit, setDeposit] = useState(s(initial.security_deposit));
+  const [ti, setTi] = useState(s(initial.ti_allowance_psf));
+  const [freeRent, setFreeRent] = useState(s(initial.free_rent_months));
+  const [escalation, setEscalation] = useState(s(initial.rent_escalation_pct));
   const [pending, start] = useTransition();
-  const num = (s: string) => (s.trim() === '' ? null : Number(s));
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+
+  // The end date follows from start + term unless someone typed their own.
+  const computedEnd = leaseEndFrom(leaseStart || null, num(term));
+  const total = totalLeaseValue({
+    rate: num(rent),
+    basis,
+    sf: num(leasedSf),
+    termMonths: num(term),
+    escalationPct: num(escalation),
+    freeRentMonths: num(freeRent),
+  });
+
+  if (t.lease) {
+    return (
+      <Modal title="Lease terms" onClose={onClose}>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Agreed rent">
+              <input type="number" step="0.01" className={inputCls} value={rent} onChange={(e) => setRent(e.target.value)} placeholder={t.commercial ? '28.50' : '2400'} />
+            </Field>
+            <Field label="Quoted">
+              <select className={inputCls} value={basis} onChange={(e) => setBasis(e.target.value)}>
+                {RENT_BASES.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {t.commercial && (
+              <>
+                <Field label="Lease type">
+                  <select className={inputCls} value={leaseType} onChange={(e) => setLeaseType(e.target.value)}>
+                    <option value="">—</option>
+                    {LEASE_TYPES.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Space (SF)">
+                  <input type="number" className={inputCls} value={leasedSf} onChange={(e) => setLeasedSf(e.target.value)} placeholder="4500" />
+                </Field>
+              </>
+            )}
+            <Field label="Term (months)">
+              <input type="number" className={inputCls} value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t.commercial ? '60' : '12'} />
+            </Field>
+            <Field label={t.commercial ? 'Commencement' : 'Move-in'}>
+              <input type="date" className={inputCls} value={leaseStart} onChange={(e) => setLeaseStart(e.target.value)} />
+            </Field>
+            <Field label="Lease ends" hint={!leaseEnd && computedEnd ? 'Leave blank to use ' + computedEnd + '.' : undefined}>
+              <input type="date" className={inputCls} value={leaseEnd} onChange={(e) => setLeaseEnd(e.target.value)} />
+            </Field>
+            <Field label="Lease signing">
+              <input type="date" className={inputCls} value={closingDate} onChange={(e) => setClosingDate(e.target.value)} />
+            </Field>
+            <Field label="Annual increase (%)">
+              <input type="number" step="0.1" className={inputCls} value={escalation} onChange={(e) => setEscalation(e.target.value)} placeholder={t.commercial ? '3' : '0'} />
+            </Field>
+            <Field label="Free rent (months)">
+              <input type="number" step="0.5" className={inputCls} value={freeRent} onChange={(e) => setFreeRent(e.target.value)} placeholder="0" />
+            </Field>
+            {t.commercial && (
+              <Field label="TI allowance ($/SF)">
+                <input type="number" step="0.01" className={inputCls} value={ti} onChange={(e) => setTi(e.target.value)} placeholder="40" />
+              </Field>
+            )}
+            <Field label="Security deposit (USD)">
+              <input type="number" className={inputCls} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+            </Field>
+            <Field label="Commission (%)" hint={total !== null ? 'Of total base rent.' : undefined}>
+              <input type="number" step="0.01" className={inputCls} value={commission} onChange={(e) => setCommission(e.target.value)} placeholder={t.commercial ? '6' : ''} />
+            </Field>
+            <Field label="Or flat fee (USD)">
+              <input type="number" className={inputCls} value={commissionFlat} onChange={(e) => setCommissionFlat(e.target.value)} />
+            </Field>
+          </div>
+          {total !== null && (
+            <div className="flex items-baseline justify-between rounded-lg bg-ink-50 px-3 py-2 text-sm">
+              <span className="text-ink-500">Total base rent over the term</span>
+              <span className="font-semibold tabular-nums text-ink-900">{formatRent(total, null)}</span>
+            </div>
+          )}
+          <Field label="Lease link" hint="Signed lease, LOI, or DocuSign envelope">
+            <input type="url" className={inputCls} value={contractUrl} onChange={(e) => setContractUrl(e.target.value)} />
+          </Field>
+          <Field label="Internal notes" hint="Visible only to your firm - clients can't see this">
+            <textarea rows={3} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
+        </div>
+        <PrimaryButton
+          pending={pending}
+          onClick={() =>
+            start(() =>
+              onSubmit({
+                lease_rate: num(rent),
+                lease_rate_basis: basis,
+                lease_term_months: num(term),
+                lease_start: leaseStart || null,
+                lease_end: leaseEnd || null,
+                lease_type: t.commercial ? leaseType || null : undefined,
+                leased_sf: t.commercial ? num(leasedSf) : undefined,
+                security_deposit: num(deposit),
+                ti_allowance_psf: t.commercial ? num(ti) : undefined,
+                free_rent_months: num(freeRent),
+                rent_escalation_pct: num(escalation),
+                commission_pct: num(commission),
+                commission_amount: num(commissionFlat),
+                closing_date: closingDate || null,
+                contract_url: contractUrl.trim() || null,
+                notes: notes.trim() || null,
+              })
+            )
+          }
+        >
+          Save lease terms
+        </PrimaryButton>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title="Financials & contract" onClose={onClose}>
@@ -2905,6 +3586,9 @@ function FinancialsModal({
           </Field>
           <Field label="Commission %">
             <input type="number" step="0.01" className={inputCls} value={commission} onChange={(e) => setCommission(e.target.value)} placeholder="2.5" />
+          </Field>
+          <Field label="Or flat fee (USD)" hint="Instead of a percentage.">
+            <input type="number" className={inputCls} value={commissionFlat} onChange={(e) => setCommissionFlat(e.target.value)} />
           </Field>
         </div>
         <Field label="Contract URL" hint="Link to signed PDF or DocuSign envelope">
@@ -2923,6 +3607,7 @@ function FinancialsModal({
               closing_amount: num(closing),
               earnest_money: num(earnest),
               commission_pct: num(commission),
+              commission_amount: num(commissionFlat),
               contract_url: contractUrl.trim() || null,
               notes: notes.trim() || null,
             })

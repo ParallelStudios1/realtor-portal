@@ -8,8 +8,25 @@ import { emailEveryoneOnPhaseChange } from '@/lib/dealEmail';
 import { isFirmPlanActive, canUsePremiumForDeal } from '@/lib/planGate';
 import { notify, notifyDealParticipants } from '@/lib/notify';
 import { defaultPartyPermissions } from '@/lib/partyPermissions';
-import { phaseLabelFor } from '@/lib/dealKind';
+import {
+  celebrationFor,
+  contractStepFor,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  normalizeDealType,
+  phaseLabelFor,
+  roleLabelFor,
+} from '@/lib/dealKind';
 import { isDealStaff } from '@/lib/staff';
+import { cleanCommercialHouseFields, type CommercialHouseFields } from '@/lib/houseFields';
+import { cleanDealNumbers } from '@/lib/dealNumbers';
+import {
+  closingDateLabelFor,
+  leaseStartLabelFor,
+  phaseChangeError,
+  phaseChangeUpdates,
+} from '@/lib/phaseRules';
 
 /**
  * Server actions called from the rich realtor client-detail page. Each one
@@ -21,6 +38,11 @@ import { isDealStaff } from '@/lib/staff';
  *   - Returns { ok: false, error: string } on failure (UI shows toast).
  *   - Every write also inserts an `activities` row so the timeline updates.
  */
+
+// The deal fields every action needs: identity, phase, and its flavor
+// (kind + transaction_type + property_class) so copy and rules fit the deal.
+const SEARCH_COLS =
+  'id, firm_id, client_id, realtor_id, phase, kind, transaction_type, property_class, closing_amount, lease_rate, lease_rate_basis';
 
 async function authorize(idOrSearchId: string) {
   const me = await getMe();
@@ -43,7 +65,7 @@ async function authorize(idOrSearchId: string) {
   // cross-firm action.
   let { data: search } = await supabase
     .from('client_searches')
-    .select('id, firm_id, client_id, realtor_id, phase, kind, closing_amount')
+    .select(SEARCH_COLS)
     .eq('client_id', idOrSearchId)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -51,7 +73,7 @@ async function authorize(idOrSearchId: string) {
   if (!search) {
     const fallback = await supabase
       .from('client_searches')
-      .select('id, firm_id, client_id, realtor_id, phase, kind, closing_amount')
+      .select(SEARCH_COLS)
       .eq('id', idOrSearchId)
       .maybeSingle();
     search = fallback.data;
@@ -94,49 +116,9 @@ async function activity(
   });
 }
 
-// Kind-aware milestone copy - a SELLER must never read buyer lines like
-// "your offer is in" or "the house is officially yours". No emojis (these
-// land in deal chat, email, and SMS).
-const PHASE_CELEBRATIONS: Record<string, { buyer: string; seller: string }> = {
-  awaiting_offer: {
-    buyer:
-      'You and your agent have agreed on the home. Next step is preparing and submitting your offer.',
-    seller:
-      'Your home is live on the market. Your agent is coordinating showings and watching for offers.',
-  },
-  offer_made: {
-    buyer: 'Offer is in! Your agent has submitted your offer. Fingers crossed.',
-    seller:
-      'An offer has come in on your home. Your agent will walk you through the terms.',
-  },
-  counter_offer: {
-    buyer: 'Counter-offer phase - your agent is negotiating. Hang tight.',
-    seller:
-      'Counter-offer phase - your agent is negotiating the terms for you.',
-  },
-  under_contract: {
-    buyer:
-      'Congrats - you are under contract! Big step. Your agent will line up inspection and appraisal next.',
-    seller:
-      "Congrats - you are under contract! The buyer's inspection, appraisal, and financing come next.",
-  },
-  closing: {
-    buyer:
-      'You are in the closing phase. Wire instructions and final paperwork are coming.',
-    seller:
-      'You are in the closing phase. Final paperwork is in motion - almost done.',
-  },
-  closed: {
-    buyer: 'Congrats! The house is officially yours. Welcome home.',
-    seller: 'Congrats! Your sale is closed.',
-  },
-};
-
-function celebrationFor(phase: string, kind: string | null | undefined) {
-  const c = PHASE_CELEBRATIONS[phase];
-  if (!c) return null;
-  return kind === 'seller' ? c.seller : c.buyer;
-}
+// Milestone copy lives in lib/dealKind (celebrationFor): kind- and
+// flavor-aware, so a seller never reads buyer lines and a tenant never reads
+// "the house is officially yours".
 
 export async function updatePhaseAction(
   clientId: string,
@@ -156,6 +138,10 @@ export async function updatePhaseAction(
     contract_url?: string | null;
     docusign_envelope_url?: string | null;
     offer_house_id?: string | null;
+    // Leases: the agreed rent, its basis, and the commencement / move-in.
+    lease_rate?: number | null;
+    lease_rate_basis?: string | null;
+    lease_start?: string | null;
   }
 ) {
   const a = await authorize(clientId);
@@ -165,101 +151,53 @@ export async function updatePhaseAction(
 
   // -- PHASE-CHANGE REQUIRED INFO --------------------------------------------
   // Certain target phases require the relevant deal fields to be supplied (or
-  // already present on the deal). We validate server-side so the deal can never
-  // land in a phase that's missing the data that phase implies. `searching`
-  // has no requirements; `under_contract` is handled by goUnderContractAction
-  // (house + dates + seller) and we redirect callers there.
-  if (phase !== previousPhase) {
-    if (phase === 'offer_made') {
-      if (extras?.offer_amount == null || !(Number(extras.offer_amount) > 0))
-        return {
-          ok: false as const,
-          error: 'An offer amount is required to move to Offer made.',
-        };
-      if (!extras?.offer_house_id)
-        return {
-          ok: false as const,
-          error: 'Pick which house the offer is on to move to Offer made.',
-        };
-    }
-    if (phase === 'counter_offer') {
-      if (
-        extras?.counter_offer_amount == null ||
-        !(Number(extras.counter_offer_amount) > 0)
-      )
-        return {
-          ok: false as const,
-          error: 'A counter-offer amount is required to move to Counter offer.',
-        };
-    }
-    if (phase === 'under_contract') {
-      // Under contract is captured by the dedicated goUnderContractAction so the
-      // house + key dates + seller-side parties are all set together.
-      return {
-        ok: false as const,
-        error:
-          'Use "Go under contract" to move into Under contract - it captures the house, dates, and seller.',
-      };
-    }
-    if (phase === 'closing') {
-      if (!extras?.closing_date)
-        return {
-          ok: false as const,
-          error: 'A closing date is required to move to Closing.',
-        };
-      if (extras?.closing_amount == null || !(Number(extras.closing_amount) > 0))
-        return {
-          ok: false as const,
-          error: 'A closing amount is required to move to Closing.',
-        };
-    }
-    if (phase === 'closed') {
-      // Final closing amount required; fall back to any amount already on the
-      // deal so a realtor who set it during Closing isn't forced to re-enter it.
-      const finalAmount =
-        extras?.closing_amount ?? (a.search as any).closing_amount ?? null;
-      if (finalAmount == null || !(Number(finalAmount) > 0))
-        return {
-          ok: false as const,
-          error: 'A final closing amount is required to mark the deal Closed.',
-        };
-    }
-  }
+  // already present on the deal). Validated server-side so the deal can never
+  // land in a phase that's missing the data that phase implies. The rules are
+  // shared with the mobile API (lib/phaseRules): sales ask for prices and a
+  // closing date, leases for rent and a lease signing date. Under contract is
+  // handled by goUnderContractAction.
+  const blocked = phaseChangeError(a.search as any, phase, extras);
+  if (blocked) return { ok: false as const, error: blocked };
 
   // Build update payload - include any phase-specific extras the modal collected.
-  const updates: Record<string, any> = { phase };
-  if (extras?.offer_amount != null) updates.offer_amount = extras.offer_amount;
-  if (extras?.closing_amount != null) updates.closing_amount = extras.closing_amount;
-  if (extras?.counter_offer_amount != null)
-    updates.counter_offer_amount = extras.counter_offer_amount;
-  if (extras?.closing_date) updates.closing_date = extras.closing_date;
-  if (extras?.closed_message) updates.closed_message = extras.closed_message;
+  const updates = phaseChangeUpdates(a.search as any, phase, extras);
   if (extras?.contract_url) updates.contract_url = extras.contract_url;
   if (extras?.docusign_envelope_url)
     updates.docusign_envelope_url = extras.docusign_envelope_url;
-  if (extras?.offer_house_id) updates.offer_house_id = extras.offer_house_id;
   const { error } = await service
     .from('client_searches')
     .update(updates)
     .eq('id', a.search.id);
   if (error) return { ok: false as const, error: error.message };
   await activity(a.search.id, a.search.firm_id, a.me.user_id, 'phase_change', phase, extras);
-  // Auto-add the closing date as an important_dates row when we get one.
+  // Auto-add the closing (or lease signing) date as an important_dates row.
   if (extras?.closing_date) {
     await service.from('important_dates').upsert(
       {
         firm_id: a.search.firm_id,
         search_id: a.search.id,
-        label: 'Closing day',
+        label: closingDateLabelFor(a.search as any),
         date: extras.closing_date,
         created_by: a.me.user_id,
       },
       { onConflict: 'search_id,label' as any, ignoreDuplicates: false }
     );
   }
+  if (extras?.lease_start && dealType(a.search as any).lease) {
+    await service.from('important_dates').upsert(
+      {
+        firm_id: a.search.firm_id,
+        search_id: a.search.id,
+        label: leaseStartLabelFor(a.search as any),
+        date: extras.lease_start,
+        created_by: a.me.user_id,
+      },
+      { onConflict: 'search_id,label' as any, ignoreDuplicates: false }
+    );
+  }
 
-  // Auto-celebrate transitions to milestone phases (kind-aware copy).
-  const celebration = celebrationFor(phase, (a.search as any).kind);
+  // Auto-celebrate transitions to milestone phases (kind- and flavor-aware).
+  const celebration = celebrationFor(phase, a.search as any);
   if (phase !== previousPhase && celebration) {
     await service.from('messages').insert({
       firm_id: a.search.firm_id,
@@ -292,7 +230,7 @@ export async function updatePhaseAction(
       const siteUrl =
         process.env.SITE_URL || 'https://realtorportal.parallelstudios.co';
       const dealUrl = siteUrl + '/deal/' + a.search.id;
-      const phaseLabel = phaseLabelFor(phase, (a.search as any).kind);
+      const phaseLabel = phaseLabelFor(phase, a.search as any);
       await notifyDealParticipants({
         searchId: a.search.id,
         subject: `Deal milestone: ${phaseLabel}`,
@@ -456,12 +394,14 @@ export async function addHouseAction(
     annual_taxes?: number | null;
     hoa_fee?: number | null;
     hoa_frequency?: string | null;
-  }
+  } & CommercialHouseFields
 ) {
   const a = await authorize(clientId);
   if ('error' in a) return { ok: false as const, error: a.error };
   if (!payload.address)
     return { ok: false as const, error: 'Address is required.' };
+  const commercial = cleanCommercialHouseFields(payload);
+  if ('error' in commercial) return { ok: false as const, error: commercial.error };
   const service = getSupabaseServiceRoleClient();
   const { data, error } = await service
     .from('houses')
@@ -490,6 +430,7 @@ export async function addHouseAction(
       // FMLS compliance: displayed listings must state when their content
       // was last updated — that's the moment we pulled it from the feed.
       fmls_updated_at: payload.mls_number ? new Date().toISOString() : null,
+      ...commercial.fields,
     })
     .select('id')
     .single();
@@ -693,12 +634,16 @@ async function addHouseScopedSellerParty(
     firmId: string;
     createdBy: string;
     houseId: string;
+    /** The deal, so a lease reads "landlord" instead of "seller". */
+    flavor?: any;
     role: 'co_realtor' | 'seller';
     name: string | null;
     email: string | null;
     firmName: string | null;
   }
 ): Promise<void> {
+  const lease = dealType(opts.flavor).lease;
+  const step = contractStepFor(opts.flavor);
   const email = opts.email?.trim() || null;
   const name = opts.name?.trim() || null;
 
@@ -795,23 +740,26 @@ async function addHouseScopedSellerParty(
     const realtorName =
       (ctx as any)?.realtor?.full_name ||
       (ctx as any)?.realtor?.email ||
-      'The buyer\'s agent';
+      (lease ? "The tenant's agent" : 'The buyer\'s agent');
     const siteUrl =
       process.env.SITE_URL || 'https://realtorportal.parallelstudios.co';
     const dealUrl = siteUrl + '/deal/' + opts.searchId;
     const primaryUrl = invitePath ? siteUrl + invitePath : dealUrl;
-    const rolePretty =
-      opts.role === 'co_realtor' ? 'listing agent' : 'seller';
+    const rolePretty = (opts.role === 'co_realtor' ? step.agentLabel : step.partyLabel).toLowerCase();
+    const moving = lease ? 'on a lease moving forward at your property' : 'on a deal going under contract for your property';
+    const otherSide = lease ? "the tenant's side" : "the buyer's side";
     const displayName = name || email;
     const safeName = escapeHtml(displayName);
     const safeRealtor = escapeHtml(realtorName);
     const safeFirm = escapeHtml(firmName);
-    const subject = `${realtorName} (${firmName}) is going under contract on your listing`;
+    const subject = lease
+      ? `${realtorName} (${firmName}) is moving forward on a lease at your property`
+      : `${realtorName} (${firmName}) is going under contract on your listing`;
     const html = `
         <div style="font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;font-size:15px;color:#0F172A;max-width:560px;padding:24px">
           <h2 style="font-size:20px;margin:0 0 12px">You've been added to a transaction</h2>
-          <p>${safeRealtor} at <strong>${safeFirm}</strong> added you as the <strong>${escapeHtml(rolePretty)}</strong> on a deal going under contract for your property.</p>
-          <p>You'll collaborate on <em>this one property only</em> - you won't see anything else on the buyer's side.</p>
+          <p>${safeRealtor} at <strong>${safeFirm}</strong> added you as the <strong>${escapeHtml(rolePretty)}</strong> ${moving}.</p>
+          <p>You'll collaborate on <em>this one property only</em> - you won't see anything else on ${otherSide}.</p>
           <p style="margin:24px 0">
             <a href="${primaryUrl}" style="display:inline-block;background:#0F172A;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;text-decoration:none">Open the transaction &rarr;</a>
           </p>
@@ -820,7 +768,7 @@ async function addHouseScopedSellerParty(
         </div>
       `;
     const text =
-      `${realtorName} at ${firmName} added you as ${rolePretty} on a deal going under contract for your property.\n\n` +
+      `${realtorName} at ${firmName} added you as ${rolePretty} ${moving}.\n\n` +
       `You'll collaborate on this one property only.\n\n` +
       `Open the transaction:\n${primaryUrl}`;
     await notify({
@@ -966,6 +914,9 @@ export async function goUnderContractAction(
     closing_date?: string | null;
     contract_url?: string | null;
     message?: string;
+    // Leases: commencement / move-in. The deposit amount above is the
+    // security deposit on a lease.
+    lease_start?: string | null;
     // PHASE 1 - convergence capture. When the buyer-side realtor knows which
     // house they're going under contract on, they pick it here and (optionally)
     // tell us who's on the SELLING side. We mark that house under contract,
@@ -982,6 +933,15 @@ export async function goUnderContractAction(
   const a = await authorize(clientId);
   if ('error' in a) return { ok: false as const, error: a.error };
   const service = getSupabaseServiceRoleClient();
+  const flavor = a.search as any;
+  const isLease = dealType(flavor).lease;
+  const step = contractStepFor(flavor);
+  const depositAmount =
+    payload.earnest_money_amount === null || payload.earnest_money_amount === undefined
+      ? null
+      : Number(payload.earnest_money_amount);
+  if (depositAmount !== null && (!Number.isFinite(depositAmount) || depositAmount < 0))
+    return { ok: false as const, error: 'The deposit amount must be a positive number.' };
 
   // Phase update is the source-of-truth write - bail out on failure so we
   // don't create a half-state (dates inserted, message posted, parties
@@ -989,8 +949,16 @@ export async function goUnderContractAction(
   const searchUpdate: Record<string, any> = {
     phase: 'under_contract',
     contract_url: payload.contract_url || null,
-    earnest_money: payload.earnest_money_amount ?? null,
   };
+  // A sale's deposit is earnest money; a lease's is the security deposit.
+  if (isLease) {
+    if (depositAmount !== null) searchUpdate.security_deposit = depositAmount;
+    if (payload.lease_start) searchUpdate.lease_start = payload.lease_start;
+  } else if (depositAmount !== null) {
+    // Only when given: a blank field must not wipe earnest money that was
+    // already entered under Numbers.
+    searchUpdate.earnest_money = depositAmount;
+  }
   // Record the chosen house on the search so the workspace / read paths know
   // which candidate converted into the live transaction.
   if (payload.offer_house_id) searchUpdate.offer_house_id = payload.offer_house_id;
@@ -1038,6 +1006,7 @@ export async function goUnderContractAction(
           firmId: a.search.firm_id,
           createdBy: a.me.user_id,
           houseId: payload.offer_house_id,
+          flavor,
           role: 'co_realtor',
           name: payload.seller_realtor_name || null,
           email: payload.seller_realtor_email || null,
@@ -1050,6 +1019,7 @@ export async function goUnderContractAction(
           firmId: a.search.firm_id,
           createdBy: a.me.user_id,
           houseId: payload.offer_house_id,
+          flavor,
           role: 'seller',
           name: payload.seller_name || null,
           email: payload.seller_email || null,
@@ -1089,15 +1059,20 @@ export async function goUnderContractAction(
   }
 
   // Insert important dates (replace any existing rows with same label).
+  // Labels follow the kind of deal ("LOI signed", "Move-in", …); the closing
+  // and lease-start labels match what later phase changes write, so a date
+  // set here is updated in place rather than duplicated.
   const dates: Array<{ label: string; date: string }> = [];
   if (payload.binding_date)
-    dates.push({ label: 'Binding agreement', date: payload.binding_date });
+    dates.push({ label: step.binding, date: payload.binding_date });
   if (payload.earnest_money_due)
-    dates.push({ label: 'Earnest money due', date: payload.earnest_money_due });
-  if (payload.due_diligence_end)
-    dates.push({ label: 'Due diligence ends', date: payload.due_diligence_end });
+    dates.push({ label: step.depositDue, date: payload.earnest_money_due });
+  if (payload.due_diligence_end && step.diligence)
+    dates.push({ label: step.diligence, date: payload.due_diligence_end });
+  if (payload.lease_start && isLease)
+    dates.push({ label: leaseStartLabelFor(flavor), date: payload.lease_start });
   if (payload.closing_date)
-    dates.push({ label: 'Closing day', date: payload.closing_date });
+    dates.push({ label: closingDateLabelFor(flavor), date: payload.closing_date });
   for (const d of dates) {
     await service.from('important_dates').upsert(
       {
@@ -1125,8 +1100,7 @@ export async function goUnderContractAction(
     firm_id: a.search.firm_id,
     search_id: a.search.id,
     sender_id: a.me.user_id,
-    body:
-      'Congrats - we are UNDER CONTRACT! Key dates and contract are in the deal view.',
+    body: step.chatLine,
   });
 
   // Email everyone the whole snapshot.
@@ -1224,21 +1198,22 @@ export async function setAgreedHouseAction(
     const siteUrl =
       process.env.SITE_URL || 'https://realtorportal.parallelstudios.co';
     const homeUrl = siteUrl + '/client/houses/' + houseId;
-    const addr = (house as any).address || 'your home';
+    const noun = dealTerms(a.search as any).property;
+    const addr = (house as any).address || 'your ' + noun;
     if (client?.email || client?.phone) {
       await notify({
         email: client?.email || null,
         phone: client?.phone || null,
-        subject: 'Your agent confirmed the home: ' + addr,
+        subject: `Your agent confirmed the ${noun}: ` + addr,
         text:
-          'Your agent confirmed the home for your deal:\n\n' +
+          `Your agent confirmed the ${noun} for your deal:\n\n` +
           addr +
           '\n\nView it: ' +
           homeUrl,
-        html: `<p>Your agent confirmed the home for your deal:</p><p><strong>${escapeHtml(
+        html: `<p>Your agent confirmed the ${noun} for your deal:</p><p><strong>${escapeHtml(
           addr
         )}</strong></p><p><a href="${homeUrl}">View it &rarr;</a></p>`,
-        sms_text: 'Your agent confirmed the home: ' + addr + ' - ' + homeUrl,
+        sms_text: `Your agent confirmed the ${noun}: ` + addr + ' - ' + homeUrl,
       });
     }
   } catch (e: any) {
@@ -1268,25 +1243,54 @@ export async function updateDealFinancialsAction(
     closing_amount?: number | null;
     earnest_money?: number | null;
     commission_pct?: number | null;
+    commission_amount?: number | null;
     contract_url?: string | null;
     notes?: string | null;
+    closing_date?: string | null;
+    // Lease terms (migration 0076).
+    lease_rate?: number | null;
+    lease_rate_basis?: string | null;
+    lease_term_months?: number | null;
+    lease_start?: string | null;
+    lease_end?: string | null;
+    lease_type?: string | null;
+    leased_sf?: number | null;
+    security_deposit?: number | null;
+    ti_allowance_psf?: number | null;
+    free_rent_months?: number | null;
+    rent_escalation_pct?: number | null;
   }
 ) {
   const a = await authorize(clientId);
   if ('error' in a) return { ok: false as const, error: a.error };
+  const cleaned = cleanDealNumbers(payload);
+  if ('error' in cleaned) return { ok: false as const, error: cleaned.error };
+  const update = cleaned.update;
+  if (Object.keys(update).length === 0) return { ok: true as const };
   const service = getSupabaseServiceRoleClient();
-  const update: Record<string, any> = {};
-  if (payload.agreed_price !== undefined) update.agreed_price = payload.agreed_price;
-  if (payload.closing_amount !== undefined) update.closing_amount = payload.closing_amount;
-  if (payload.earnest_money !== undefined) update.earnest_money = payload.earnest_money;
-  if (payload.commission_pct !== undefined) update.commission_pct = payload.commission_pct;
-  if (payload.contract_url !== undefined) update.contract_url = payload.contract_url;
-  if (payload.notes !== undefined) update.notes = payload.notes;
   const { error } = await service
     .from('client_searches')
     .update(update)
     .eq('id', a.search.id);
   if (error) return { ok: false as const, error: error.message };
+  // Keep Key dates in step with the numbers: the closing (or lease signing)
+  // date and the lease start show up there like every other date.
+  const keyDates: Array<{ label: string; date: string }> = [];
+  if (update.closing_date) keyDates.push({ label: closingDateLabelFor(a.search as any), date: update.closing_date });
+  if (update.lease_start && dealType(a.search as any).lease)
+    keyDates.push({ label: leaseStartLabelFor(a.search as any), date: update.lease_start });
+  for (const d of keyDates) {
+    await service.from('important_dates').upsert(
+      {
+        firm_id: a.search.firm_id,
+        search_id: a.search.id,
+        label: d.label,
+        date: d.date,
+        created_by: a.me.user_id,
+      },
+      { onConflict: 'search_id,label' as any, ignoreDuplicates: false }
+    );
+  }
   await activity(
     a.search.id,
     a.search.firm_id,
@@ -1313,11 +1317,15 @@ export async function editHouseAction(
     bedrooms?: number | null;
     bathrooms?: number | null;
     square_feet?: number | null;
-  }
+    year_built?: number | null;
+    lot_acres?: number | null;
+  } & CommercialHouseFields
 ) {
   const a = await authorize(clientId);
   if ('error' in a) return { ok: false as const, error: a.error };
   const service = getSupabaseServiceRoleClient();
+  const commercial = cleanCommercialHouseFields(payload);
+  if ('error' in commercial) return { ok: false as const, error: commercial.error };
   const update: Record<string, any> = {};
   for (const k of [
     'address',
@@ -1328,15 +1336,32 @@ export async function editHouseAction(
     'bedrooms',
     'bathrooms',
     'square_feet',
+    'year_built',
+    'lot_acres',
   ] as const) {
     if (payload[k] !== undefined) update[k] = payload[k];
   }
+  // Only the commercial fields the caller actually sent.
+  for (const [k, v] of Object.entries(commercial.fields)) {
+    if ((payload as any)[k] !== undefined) update[k] = v;
+  }
+  if (update.address !== undefined && !String(update.address || '').trim())
+    return { ok: false as const, error: 'Address is required.' };
+  if (Object.keys(update).length === 0) return { ok: true as const };
   const { error } = await service
     .from('houses')
     .update(update)
     .eq('id', houseId)
-    .eq('firm_id', a.search.firm_id);
+    .eq('search_id', a.search.id);
   if (error) return { ok: false as const, error: error.message };
+  await activity(
+    a.search.id,
+    a.search.firm_id,
+    a.me.user_id,
+    'house_updated',
+    String(update.address || ''),
+    { houseId, fields: Object.keys(update) }
+  );
   revalidatePath(`/dashboard/clients/${clientId}`);
   revalidatePath('/dashboard/deals/' + a.search.id);
   revalidatePath('/dashboard/deals');
@@ -1370,6 +1395,7 @@ export type PartyRole =
   | 'appraiser'
   | 'title_agent'
   | 'mortgage_broker'
+  | 'property_manager'
   | 'other';
 
 export async function addParticipantAction(
@@ -1564,7 +1590,8 @@ export async function addParticipantAction(
         '&next=' +
         encodeURIComponent('/deal/' + a.search.id);
 
-      const rolePretty = payload.role.replace(/_/g, ' ');
+      const rolePretty = roleLabelFor(payload.role, a.search as any).toLowerCase();
+      const sidesText = dealType(a.search as any).lease ? 'tenant or landlord' : 'buyer or seller';
       const displayName = payload.name || payload.email || 'there';
       const safeName = escapeHtml(displayName);
       const safeRealtor = escapeHtml(realtorName);
@@ -1585,7 +1612,7 @@ export async function addParticipantAction(
           <div style="font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;font-size:15px;color:#0F172A;max-width:560px;padding:24px">
             <h2 style="font-size:20px;margin:0 0 12px">You've been invited to co-broker a deal</h2>
             <p>${safeRealtor} at <strong>${safeFirm}</strong> added you as <strong>${safeRole}</strong> on a real-estate deal in Realtor Portal.</p>
-            <p>Tap below to set up your free account and open the deal. You can add <em>your own client</em> as a buyer or seller from your own firm, and use Realtor Portal's deal tools on this deal even if your firm doesn't have a paid plan.</p>
+            <p>Tap below to set up your free account and open the deal. You can add <em>your own client</em> as a ${sidesText} from your own firm, and use Realtor Portal's deal tools on this deal even if your firm doesn't have a paid plan.</p>
             <p style="margin:24px 0">
               <a href="${primaryUrl}" style="display:inline-block;background:#0F172A;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;text-decoration:none">Set up free account &amp; open the deal &rarr;</a>
             </p>
@@ -1608,7 +1635,7 @@ export async function addParticipantAction(
         `${realtorName} at ${firmName} invited you to co-broker a deal as ${rolePretty}.\n\n` +
         `Tap to set up your free account:\n${primaryUrl}\n\n` +
         `Already have an account? Open the deal directly:\n${dealUrl}\n\n` +
-        `You can add your own client (buyer or seller) from your own firm, and use Realtor Portal's deal tools on this deal even if your firm doesn't have a paid plan.`;
+        `You can add your own client (${sidesText}) from your own firm, and use Realtor Portal's deal tools on this deal even if your firm doesn't have a paid plan.`;
       const partyText =
         `${realtorName} at ${firmName} added you to a deal as ${rolePretty}.\n\n` +
         `Tap to accept and open the deal:\n${primaryUrl}\n\n` +
@@ -1787,7 +1814,13 @@ export async function massInviteAction(
  */
 export async function createNewDealAction(
   clientId: string,
-  payload: { kind: 'buyer' | 'seller'; name?: string }
+  payload: {
+    kind: 'buyer' | 'seller';
+    name?: string;
+    transaction_type?: string;
+    property_class?: string;
+    property_type?: string | null;
+  }
 ) {
   const me = await getMe();
   if (!me?.firm_id) return { ok: false as const, error: 'Not authenticated.' };
@@ -1801,6 +1834,8 @@ export async function createNewDealAction(
     .eq('firm_id', me.firm_id)
     .maybeSingle();
   if (!client) return { ok: false as const, error: 'Client not found.' };
+  const type = normalizeDealType(payload);
+  const standard = type.transaction_type === 'sale' && type.property_class === 'residential';
   const { data: created, error } = await service
     .from('client_searches')
     .insert({
@@ -1809,11 +1844,15 @@ export async function createNewDealAction(
       realtor_id: me.user_id,
       // Deal admin = the staffer who created this deal.
       created_by: me.user_id,
-      kind: payload.kind,
+      ...type,
       name:
         payload.name?.trim() ||
         ((client as any).full_name || 'New') +
-          (payload.kind === 'buyer' ? ' - buyer deal' : ' - listing'),
+          (standard
+            ? type.kind === 'buyer'
+              ? ' - buyer deal'
+              : ' - listing'
+            : ' - ' + dealTerms(type).typeLabel.toLowerCase()),
       phase: 'searching',
     })
     .select('id')
@@ -1823,6 +1862,50 @@ export async function createNewDealAction(
   if (created?.id) revalidatePath('/dashboard/deals/' + created.id);
   revalidatePath('/dashboard/deals');
   return { ok: true as const, dealId: created?.id };
+}
+
+/**
+ * Change what kind of deal this is (residential/commercial, sale/lease,
+ * which side) after it was started - for a mistake at setup, or a deal that
+ * turns into something else (a buyer who decides to lease, say). Every
+ * label, phase name, and number on the deal follows the new type at once.
+ */
+export async function updateDealTypeAction(
+  clientId: string,
+  payload: {
+    kind: string;
+    transaction_type: string;
+    property_class: string;
+    property_type?: string | null;
+  }
+) {
+  const a = await authorize(clientId);
+  if ('error' in a) return { ok: false as const, error: a.error };
+  const type = normalizeDealType(payload);
+  const service = getSupabaseServiceRoleClient();
+  const update: Record<string, any> = { ...type };
+  // A rent basis only means something on a lease; start a new lease with the
+  // usual quoting for its class if none was set.
+  if (type.transaction_type === 'lease' && !(a.search as any).lease_rate_basis)
+    update.lease_rate_basis = defaultRentBasis(type);
+  const { error } = await service
+    .from('client_searches')
+    .update(update)
+    .eq('id', a.search.id);
+  if (error) return { ok: false as const, error: error.message };
+  await activity(
+    a.search.id,
+    a.search.firm_id,
+    a.me.user_id,
+    'deal_type_changed',
+    dealTerms(type).typeLabel,
+    type
+  );
+  revalidatePath(`/dashboard/clients/${clientId}`);
+  revalidatePath('/dashboard/deals/' + a.search.id);
+  revalidatePath('/dashboard/deals');
+  revalidatePath('/deal/' + a.search.id);
+  return { ok: true as const };
 }
 
 /**

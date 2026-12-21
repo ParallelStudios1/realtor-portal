@@ -25,6 +25,9 @@ const ROLE_OPTIONS = [
   'attorney',
   'lender',
   'inspector',
+  'title_agent',
+  'appraiser',
+  'property_manager',
   'photographer',
   'contractor',
   'assistant',
@@ -249,7 +252,7 @@ function ContactFormModal({
                 <option value="">-</option>
                 {ROLE_OPTIONS.map((r) => (
                   <option key={r} value={r}>
-                    {r[0].toUpperCase() + r.slice(1)}
+                    {(r[0].toUpperCase() + r.slice(1)).replace(/_/g, ' ')}
                   </option>
                 ))}
               </select>

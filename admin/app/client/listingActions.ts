@@ -3,13 +3,24 @@
 import { revalidatePath } from 'next/cache';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
+import { dealType, defaultRentBasis } from '@/lib/dealKind';
 
 type SellerDeal = {
   id: string;
   firm_id: string;
   kind: string;
   client_id: string;
+  transaction_type: string | null;
+  property_class: string | null;
 };
+
+/** A positive number from a form field, or null; NaN for junk. */
+function formNumber(v: FormDataEntryValue | null): number | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
 
 /**
  * Resolve the caller's most recent SELLER deal where they're the principal
@@ -24,7 +35,7 @@ async function resolveSellerDeal(): Promise<
   const service = getSupabaseServiceRoleClient();
   const { data: deals } = await service
     .from('client_searches')
-    .select('id, firm_id, kind, client_id')
+    .select('id, firm_id, kind, client_id, transaction_type, property_class')
     .eq('client_id', me.user_id)
     .eq('kind', 'seller')
     .order('created_at', { ascending: false })
@@ -108,6 +119,10 @@ export async function addSellerListingAction(fd: FormData) {
   const baths = (fd.get('bathrooms') as string)?.trim();
   const sqft = (fd.get('square_feet') as string)?.trim();
   const notes = (fd.get('notes') as string)?.trim() || null;
+  // A landlord lists an asking rent instead of a price.
+  const lease = dealType(deal).lease;
+  const rent = formNumber(fd.get('lease_rate'));
+  if (Number.isNaN(rent)) return { ok: false as const, error: 'Enter the rent as a number.' };
 
   // Already-uploaded document metadata (from prepareSellerListingUploads).
   let docs: { name: string; path: string; size?: number; type?: string }[] = [];
@@ -132,6 +147,7 @@ export async function addSellerListingAction(fd: FormData) {
       notes,
       status: 'interested',
       listing_status: 'coming_soon',
+      ...(lease && rent !== null ? { lease_rate: rent, lease_rate_basis: defaultRentBasis(deal) } : {}),
     })
     .select('id')
     .single();
@@ -228,6 +244,7 @@ const ALLOWED_LISTING_STATUSES = [
   'under_contract',
   'pending',
   'sold',
+  'leased',
   'withdrawn',
 ];
 
@@ -253,6 +270,10 @@ export async function updateSellerListingAction(fd: FormData) {
   const listingStatus = ALLOWED_LISTING_STATUSES.includes(statusRaw)
     ? statusRaw
     : undefined;
+  // Only touch the asking rent when the form carried it (lease listings).
+  const rent = fd.has('lease_rate') ? formNumber(fd.get('lease_rate')) : undefined;
+  if (rent !== undefined && Number.isNaN(rent))
+    return { ok: false as const, error: 'Enter the rent as a number.' };
 
   const { error } = await service
     .from('houses')
@@ -265,6 +286,7 @@ export async function updateSellerListingAction(fd: FormData) {
       square_feet: sqft ? Number(sqft) : null,
       notes,
       ...(listingStatus ? { listing_status: listingStatus } : {}),
+      ...(rent !== undefined ? { lease_rate: rent } : {}),
     })
     .eq('id', houseId);
   if (error) return { ok: false as const, error: error.message };

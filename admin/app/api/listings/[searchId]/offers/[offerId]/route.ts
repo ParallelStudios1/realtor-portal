@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
-import { authorizeListingDeal, OFFER_STATUS_VALUES } from '@/lib/listingApi';
+import {
+  authorizeListingDeal,
+  fillDealFromAcceptedOffer,
+  OFFER_STATUS_VALUES,
+} from '@/lib/listingApi';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,17 +41,21 @@ export async function PATCH(
       );
     }
     const service = getSupabaseServiceRoleClient();
-    const { error } = await service
+    const { data: offer, error } = await service
       .from('listing_offers')
       .update({ status, updated_at: new Date().toISOString() })
       .eq('id', params.offerId)
-      .eq('search_id', params.searchId);
+      .eq('search_id', params.searchId)
+      .select('amount, rate_basis, term_months, house_id')
+      .maybeSingle();
     if (error) {
       return NextResponse.json(
         { ok: false, error: error.message },
         { status: 400 }
       );
     }
+    // Same as the web action: an accepted offer fills the deal's empty numbers.
+    if (status === 'accepted' && offer) await fillDealFromAcceptedOffer(a.deal, offer as any);
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error('[/api/listings/offers PATCH]', err);

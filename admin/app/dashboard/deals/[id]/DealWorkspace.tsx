@@ -30,8 +30,21 @@ import { TerminateDealControl } from './TerminateDealControl';
 import { DealChat } from '@/components/DealChat';
 import { SubphaseEditor } from './SubphaseEditor';
 import { SellerListingPanel, type ListingOffer } from './SellerListingPanel';
-import { DEAL_PHASES, phaseLabelFor } from '@/lib/dealKind';
-import { DealActionButton, openDealAction } from '@/components/DealActionButton';
+import {
+  DEAL_PHASES,
+  documentFoldersFor,
+  dealNumberRows,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  phaseLabelFor,
+  propertyFacts,
+  propertyTypeLabel,
+  roleLabelFor,
+  type DealFlavor,
+} from '@/lib/dealKind';
+import { DealActionButton, openDealAction, openEditHouse } from '@/components/DealActionButton';
 import { Section, Pill, Avatar, PhaseTrack, money, dealTitle } from '@/components/ui';
 import type { DealChatMessage } from './chatActions';
 
@@ -134,7 +147,12 @@ export function DealWorkspace(props: {
   const toast = useToast();
 
   const isSeller = deal.kind === 'seller';
+  const t = dealType(deal);
+  const terms = dealTerms(deal);
   const principal = deal.client;
+  // The principal's label: "Client" on a purchase (as always), otherwise
+  // their side of the table — Seller, Tenant, Landlord.
+  const principalRole = isSeller || t.lease ? terms.clientRole : 'Client';
   const brand = (deal as any)?.firm?.brand_color || '#0F172A';
   const phaseIndex = DEAL_PHASES.indexOf((deal.phase || 'searching') as any);
   const beforeContract = phaseIndex >= 0 && phaseIndex < DEAL_PHASES.indexOf('under_contract');
@@ -146,7 +164,7 @@ export function DealWorkspace(props: {
         toast.show(r.error || 'Failed', { variant: 'error' });
         return;
       }
-      toast.show('Agreed home set — the client was notified.', { variant: 'success' });
+      toast.show(terms.agreedLabel + ' set — the client was notified.', { variant: 'success' });
       router.refresh();
     });
   }
@@ -163,10 +181,10 @@ export function DealWorkspace(props: {
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || !json?.ok) throw new Error(json?.error || `Failed (${res.status})`);
-        toast.show('Home confirmed — deal moved to the offer stage.', { variant: 'success' });
+        toast.show(terms.Property + ' confirmed — deal moved to ' + phaseLabelFor('awaiting_offer', deal) + '.', { variant: 'success' });
         router.refresh();
       } catch (err: any) {
-        toast.show(err?.message || 'Could not confirm the home.', { variant: 'error' });
+        toast.show(err?.message || 'Could not confirm the ' + terms.property + '.', { variant: 'error' });
       }
     });
   }
@@ -189,7 +207,7 @@ export function DealWorkspace(props: {
         if (!dt || Number.isNaN(dt.getTime())) return null;
         return {
           dateStr: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`,
-          label: `Tour: ${t.house?.address || 'home'}`,
+          label: `Tour: ${t.house?.address || terms.property}`,
           kind: 'tour' as const,
           time: dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
           at: dt.toISOString(),
@@ -204,14 +222,12 @@ export function DealWorkspace(props: {
       ? documents
       : documents.filter((d: any) => (d.folder || 'General') === docFolder);
 
-  const prettyRole = (r: string | null | undefined) =>
-    (r || 'Party').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   const signerCandidates = [
     principal
       ? {
           key: 'client:' + (principal.id || clientId),
           name: principal.full_name || principal.email || 'Client',
-          role: isSeller ? 'Seller' : 'Client',
+          role: principalRole,
         }
       : null,
     deal.realtor
@@ -225,7 +241,7 @@ export function DealWorkspace(props: {
     ...(participants || []).map((p: any) => ({
       key: 'participant:' + p.id,
       name: p.external_name || p.external_email || 'Participant',
-      role: prettyRole(p.role),
+      role: roleLabelFor(p.role, deal),
     })),
   ].filter(Boolean) as { key: string; name: string; role: string }[];
 
@@ -235,9 +251,14 @@ export function DealWorkspace(props: {
   );
   const title = dealTitle(deal);
   const metaBits = [
-    isSeller ? 'Listing' : 'Purchase',
+    terms.typeLabel,
+    deal.property_type ? propertyTypeLabel(deal.property_type) : null,
     principal?.full_name && deal.name ? deal.name : null,
   ].filter(Boolean) as string[];
+  const agreedHouse = agreedHome ? (houses as any[]).find((h) => h.id === agreedHome.id) : null;
+  const numberRows = dealNumberRows(deal, (iso) => formatDateOnly(iso), {
+    sqft: agreedHouse?.square_feet ?? null,
+  });
   const shownActivity = showAllActivity ? activity : activity.slice(0, 6);
 
   return (
@@ -266,7 +287,7 @@ export function DealWorkspace(props: {
                   href={`/dashboard/deals/${d.id}`}
                   className="rounded-full border border-ink-200 bg-white px-2.5 py-1 text-xs font-medium text-ink-700 hover:border-ink-300"
                 >
-                  {(d.name || (d.kind === 'seller' ? 'Listing' : 'Purchase')).slice(0, 24)}
+                  {(d.name || dealTerms(d).typeLabel).slice(0, 24)}
                 </Link>
               ))}
           </div>
@@ -308,6 +329,7 @@ export function DealWorkspace(props: {
           <MoreMenu
             items={[
               ...(principal ? [{ label: 'New deal for this client', onClick: () => openDealAction('new_deal') }] : []),
+              { label: 'Change deal type', onClick: () => openDealAction('deal_type') },
               { label: 'Send an urgent alert', onClick: () => openDealAction('alert') },
               { label: 'Upload documents', href: `/dashboard/deals/${deal.id}/upload` },
             ]}
@@ -317,7 +339,7 @@ export function DealWorkspace(props: {
 
       {/* Phase */}
       <section className="surface mt-5 p-5">
-        <PhaseTrack phase={deal.phase} kind={deal.kind} accent={brand} />
+        <PhaseTrack phase={deal.phase} flavor={deal} accent={brand} />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-4">
           <SubphaseEditor clientId={clientId} initial={(deal as any).subphase ?? null} />
           <div className="flex items-center gap-2">
@@ -326,7 +348,7 @@ export function DealWorkspace(props: {
             </DealActionButton>
             {beforeContract && (
               <DealActionButton action="under_contract" className="btn-primary px-3 py-1.5 text-sm">
-                Go under contract
+                {terms.contractAction}
               </DealActionButton>
             )}
           </div>
@@ -394,9 +416,16 @@ export function DealWorkspace(props: {
         <section className="mt-5 flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 text-sm text-amber-900">
             <span className="font-semibold">{proposedHome.proposedByName || 'The client'}</span> picked{' '}
-            <span className="font-semibold">{proposedHome.address || 'a home'}</span>. Confirm to lock it in and move to the offer stage.
+            <span className="font-semibold">{proposedHome.address || 'a ' + terms.property}</span>. Confirm to lock it in and move to{' '}
+            {phaseLabelFor('awaiting_offer', deal)}.
             {proposedHome.desiredOffer != null && proposedHome.desiredOffer > 0 && (
-              <div className="mt-1 font-medium">They&rsquo;d like to offer {money(proposedHome.desiredOffer)}.</div>
+              <div className="mt-1 font-medium">
+                They&rsquo;d like to offer{' '}
+                {t.lease
+                  ? formatRent(proposedHome.desiredOffer, deal.lease_rate_basis || defaultRentBasis(deal))
+                  : money(proposedHome.desiredOffer)}
+                .
+              </div>
             )}
           </div>
           <button
@@ -405,7 +434,7 @@ export function DealWorkspace(props: {
             onClick={() => confirmProposedHouse(proposedHome.id)}
             className="btn-primary shrink-0"
           >
-            {savingAgreedHome ? 'Confirming…' : 'Confirm this home'}
+            {savingAgreedHome ? 'Confirming…' : 'Confirm this ' + terms.property}
           </button>
         </section>
       )}
@@ -418,13 +447,34 @@ export function DealWorkspace(props: {
         searchId={deal.id}
         currentPhase={deal.phase}
         dealKind={deal.kind ?? null}
+        deal={{
+          kind: deal.kind ?? null,
+          transaction_type: deal.transaction_type ?? null,
+          property_class: deal.property_class ?? null,
+          property_type: deal.property_type ?? null,
+        }}
         financials={{
+          offer_amount: deal.offer_amount ?? null,
+          counter_offer_amount: deal.counter_offer_amount ?? null,
           agreed_price: deal.agreed_price ?? null,
           closing_amount: deal.closing_amount ?? null,
           earnest_money: deal.earnest_money ?? null,
           commission_pct: deal.commission_pct ?? null,
+          commission_amount: deal.commission_amount ?? null,
           contract_url: deal.contract_url ?? null,
           notes: deal.notes ?? null,
+          closing_date: deal.closing_date ?? null,
+          lease_rate: deal.lease_rate ?? null,
+          lease_rate_basis: deal.lease_rate_basis ?? null,
+          lease_term_months: deal.lease_term_months ?? null,
+          lease_start: deal.lease_start ?? null,
+          lease_end: deal.lease_end ?? null,
+          lease_type: deal.lease_type ?? null,
+          leased_sf: deal.leased_sf ?? null,
+          security_deposit: deal.security_deposit ?? null,
+          ti_allowance_psf: deal.ti_allowance_psf ?? null,
+          free_rent_months: deal.free_rent_months ?? null,
+          rent_escalation_pct: deal.rent_escalation_pct ?? null,
         }}
         teammates={teammates as any}
         houses={houses as any}
@@ -432,24 +482,13 @@ export function DealWorkspace(props: {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          {isSeller && buyerInterest && <BuyerInterestPanel data={buyerInterest} />}
+          {isSeller && buyerInterest && <BuyerInterestPanel data={buyerInterest} lease={t.lease} />}
 
           {isSeller && (
             <SellerListingPanel
               searchId={deal.id}
-              houses={(houses as any[]).map((h) => ({
-                id: h.id,
-                address: h.address,
-                list_price: h.list_price,
-                photo_url: h.photo_url,
-                listing_status: h.listing_status ?? null,
-                mls_number: h.mls_number ?? null,
-                listed_at: h.listed_at ?? null,
-                sold_price: h.sold_price ?? null,
-                fmls_updated_at: h.fmls_updated_at ?? null,
-                listing_url: h.listing_url ?? null,
-                is_under_contract: h.is_under_contract ?? null,
-              }))}
+              flavor={deal}
+              houses={houses as any[]}
               offers={(listingOffers || []) as ListingOffer[]}
             />
           )}
@@ -457,23 +496,23 @@ export function DealWorkspace(props: {
           {!isSeller && (
             <Section
               id="houses"
-              title="Homes"
+              title={terms.Properties}
               count={houses.length}
-              action={<DealActionButton action="house">+ Add home</DealActionButton>}
+              action={<DealActionButton action="house">+ Add {terms.property}</DealActionButton>}
               flush
             >
               {houses.length === 0 ? (
                 <div className="px-5 pb-6 pt-2 text-center">
-                  <p className="text-sm text-ink-500">Add the homes your client is considering.</p>
+                  <p className="text-sm text-ink-500">Add the {terms.properties} your client is considering.</p>
                   <DealActionButton action="house" className="btn-primary mt-3 px-3.5 py-2 text-sm">
-                    Add a home
+                    Add a {terms.property}
                   </DealActionButton>
                 </div>
               ) : (
                 <>
                   {!agreedHome && (
                     <p className="px-5 pb-2 text-xs text-ink-500">
-                      Pick the home this deal is about with &ldquo;Set as agreed&rdquo; — your client sees it front and center.
+                      Pick the {terms.property} this deal is about with &ldquo;Set as agreed&rdquo; — your client sees it front and center.
                     </p>
                   )}
                   <ul className="divide-y divide-ink-100 border-t border-ink-100">
@@ -492,29 +531,36 @@ export function DealWorkspace(props: {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="truncate text-sm font-medium text-ink-900">{h.address}</span>
-                              {isAgreed && <Pill tone="dark">Agreed home</Pill>}
-                              {h.is_under_contract && <Pill>Under contract</Pill>}
+                              {isAgreed && <Pill tone="dark">{terms.agreedLabel}</Pill>}
+                              {h.is_under_contract && <Pill>{t.lease ? phaseLabelFor('under_contract', deal) : 'Under contract'}</Pill>}
                             </div>
                             <div className="mt-0.5 text-xs text-ink-500">
-                              {[
-                                h.list_price ? money(h.list_price) : 'No price yet',
-                                h.bedrooms ? h.bedrooms + ' bd' : null,
-                                h.bathrooms ? h.bathrooms + ' ba' : null,
-                                h.square_feet ? Number(h.square_feet).toLocaleString() + ' sq ft' : null,
-                                h.status && h.status !== 'active' ? String(h.status).replace(/_/g, ' ') : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
+                              {(() => {
+                                const facts = propertyFacts(h, deal);
+                                const hasPrice = t.lease ? h.lease_rate != null : h.list_price != null;
+                                return [
+                                  ...(hasPrice ? [] : [t.lease ? 'No rent yet' : 'No price yet']),
+                                  ...facts,
+                                  h.status && h.status !== 'active' ? String(h.status).replace(/_/g, ' ') : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ');
+                              })()}
                             </div>
                             {h.mls_number && <FmlsListingLine mlsNumber={h.mls_number} updatedAt={h.fmls_updated_at ?? null} />}
                             {(h.seller_realtor_name || h.seller_realtor_firm || h.seller_name) && (
                               <div className="mt-1 text-xs text-ink-500">
                                 {(h.seller_realtor_name || h.seller_realtor_firm) && (
                                   <span>
-                                    Listing agent: {[h.seller_realtor_name, h.seller_realtor_firm].filter(Boolean).join(', ')}
+                                    {t.lease ? (t.commercial ? "Landlord's broker" : "Landlord's agent") : 'Listing agent'}:{' '}
+                                    {[h.seller_realtor_name, h.seller_realtor_firm].filter(Boolean).join(', ')}
                                   </span>
                                 )}
-                                {h.seller_name && <span className="ml-2">Seller: {h.seller_name}</span>}
+                                {h.seller_name && (
+                                  <span className="ml-2">
+                                    {t.lease ? 'Landlord' : 'Seller'}: {h.seller_name}
+                                  </span>
+                                )}
                               </div>
                             )}
                             {isAgreed && agreedHome?.agreedByName && (
@@ -546,6 +592,9 @@ export function DealWorkspace(props: {
                                 Set as agreed
                               </button>
                             )}
+                            <button type="button" onClick={() => openEditHouse(h.id)} className="btn-ghost px-2 py-1 text-xs">
+                              Edit
+                            </button>
                           </div>
                         </li>
                       );
@@ -566,7 +615,7 @@ export function DealWorkspace(props: {
                 onClick={() => setShowingModal({ mode: 'new' })}
                 disabled={houses.length === 0}
                 className="btn-secondary px-3 py-1.5 text-xs"
-                title={houses.length === 0 ? 'Add a home first.' : 'Schedule a showing'}
+                title={houses.length === 0 ? 'Add a ' + terms.property + ' first.' : 'Schedule a showing'}
               >
                 + Schedule
               </button>
@@ -575,7 +624,7 @@ export function DealWorkspace(props: {
           >
             {upcomingShowings.length === 0 ? (
               <p className="px-5 pb-5 text-sm text-ink-500">
-                {houses.length === 0 ? 'Add a home, then schedule showings for it.' : 'No upcoming showings.'}
+                {houses.length === 0 ? 'Add a ' + terms.property + ', then schedule showings for it.' : 'No upcoming showings.'}
               </p>
             ) : (
               <ul className="divide-y divide-ink-100 border-t border-ink-100">
@@ -648,7 +697,7 @@ export function DealWorkspace(props: {
                 {tours.map((t: any) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-3">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-ink-900">{t.house?.address || 'A home'}</div>
+                      <div className="truncate text-sm font-medium text-ink-900">{t.house?.address || 'A ' + terms.property}</div>
                       <div className="text-xs text-ink-500">
                         {t.requested_at || (t.preferred_when && !Number.isNaN(Date.parse(t.preferred_when))) ? (
                           <>
@@ -702,11 +751,17 @@ export function DealWorkspace(props: {
             }
           >
             {documents.length === 0 ? (
-              <p className="text-sm text-ink-500">Contracts, disclosures and anything else you share shows up here.</p>
+              <p className="text-sm text-ink-500">
+                {t.lease
+                  ? 'Leases, applications, and anything else you share show up here.'
+                  : t.commercial
+                    ? 'Contracts, due diligence reports, and anything else you share show up here.'
+                    : 'Contracts, disclosures and anything else you share shows up here.'}
+              </p>
             ) : (
               <ul className="-mx-2 -my-1 divide-y divide-ink-100">
                 {visibleDocs.map((d: any) => (
-                  <DocumentRow key={d.id} clientId={clientId} doc={d as any} />
+                  <DocumentRow key={d.id} clientId={clientId} doc={d as any} folders={documentFoldersFor(deal)} />
                 ))}
               </ul>
             )}
@@ -736,11 +791,11 @@ export function DealWorkspace(props: {
                     <li key={a.id} className="flex items-baseline gap-3 text-sm">
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ink-300" />
                       <span className="min-w-0 flex-1">
-                        <span className="font-medium text-ink-800">{activityLabel(a.action)}</span>
+                        <span className="font-medium text-ink-800">{activityLabel(a.action, deal)}</span>
                         {a.target ? (
                           <span className="text-ink-500">
-                            {a.action === 'phase_change' || a.action === 'phase_changed' ? ' ' : ' · '}
-                            {activityTarget(a, deal.kind)}
+                            {a.action === 'phase_change' || a.action === 'phase_changed' || a.action === 'deal_type_changed' ? ' ' : ' · '}
+                            {activityTarget(a, deal)}
                           </span>
                         ) : null}
                       </span>
@@ -760,42 +815,33 @@ export function DealWorkspace(props: {
           </Section>
 
           {['offer_made', 'counter_offer', 'under_contract', 'closing'].includes(deal.phase) && (
-            <TerminateDealControl searchId={deal.id} kind={deal.kind ?? null} />
+            <TerminateDealControl searchId={deal.id} kind={deal.kind ?? null} flavor={deal} />
           )}
         </div>
 
         {/* Right rail */}
         <aside className="space-y-6">
-          <Section title="Numbers" action={<DealActionButton action="financials" className="btn-ghost px-2.5 py-1 text-xs">Edit</DealActionButton>}>
-            {(() => {
-              const rows: Array<{ label: string; value: any; money?: boolean }> = [
-                { label: "Buyer's target offer", value: deal.buyer_desired_offer, money: true },
-                { label: 'Offer', value: deal.offer_amount, money: true },
-                { label: 'Counter offer', value: deal.counter_offer_amount, money: true },
-                { label: 'Agreed price', value: deal.agreed_price, money: true },
-                { label: 'Closing amount', value: deal.closing_amount, money: true },
-                { label: 'Earnest money', value: deal.earnest_money, money: true },
-                { label: 'Commission', value: deal.commission_pct != null ? deal.commission_pct + '%' : null },
-                { label: 'Closing date', value: deal.closing_date ? formatDateOnly(deal.closing_date) : null },
-              ].filter((r) => r.value != null && r.value !== '' && Number(r.value) !== 0);
-              return rows.length === 0 ? (
-                <div>
-                  <p className="text-sm text-ink-500">No numbers yet.</p>
-                  <DealActionButton action="financials" className="btn-secondary mt-3 w-full text-sm">
-                    Add price and terms
-                  </DealActionButton>
-                </div>
-              ) : (
-                <dl className="-my-1 divide-y divide-ink-100">
-                  {rows.map((r) => (
-                    <FRow key={r.label} label={r.label} value={r.value} money={r.money} />
-                  ))}
-                </dl>
-              );
-            })()}
+          <Section
+            title={t.lease ? 'Lease terms' : 'Numbers'}
+            action={<DealActionButton action="financials" className="btn-ghost px-2.5 py-1 text-xs">Edit</DealActionButton>}
+          >
+            {numberRows.length === 0 ? (
+              <div>
+                <p className="text-sm text-ink-500">{t.lease ? 'No terms yet.' : 'No numbers yet.'}</p>
+                <DealActionButton action="financials" className="btn-secondary mt-3 w-full text-sm">
+                  {t.lease ? 'Add rent and terms' : 'Add price and terms'}
+                </DealActionButton>
+              </div>
+            ) : (
+              <dl className="-my-1 divide-y divide-ink-100">
+                {numberRows.map((r) => (
+                  <FRow key={r.key} label={r.label} value={r.value} />
+                ))}
+              </dl>
+            )}
             {deal.contract_url && (
               <a href={deal.contract_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-medium text-ink-700 underline decoration-ink-300 underline-offset-4 hover:decoration-ink-900">
-                View the contract
+                {t.lease ? 'View the lease' : 'View the contract'}
               </a>
             )}
             {deal.notes && <p className="mt-3 whitespace-pre-wrap border-t border-ink-100 pt-3 text-sm text-ink-600">{deal.notes}</p>}
@@ -874,14 +920,16 @@ export function DealWorkspace(props: {
           >
             <div className="space-y-1">
               {principal && (
-                <PersonRow label={isSeller ? 'Seller' : 'Client'} name={principal.full_name || principal.email} email={principal.email} />
+                <PersonRow label={principalRole} name={principal.full_name || principal.email} email={principal.email} />
               )}
               {deal.attorney_name && (
                 <PersonRow label="Attorney" name={deal.attorney_name} email={deal.attorney_email} phone={deal.attorney_phone} />
               )}
-              <ParticipantList clientId={clientId} searchId={deal.id} participants={(participants || []) as any} />
+              <ParticipantList clientId={clientId} searchId={deal.id} participants={(participants || []) as any} flavor={deal} />
               {!principal && !deal.attorney_name && participants.length === 0 && (
-                <p className="text-sm text-ink-500">Add the client, co-realtor, attorney, lender — anyone working on this deal.</p>
+                <p className="text-sm text-ink-500">
+                  Add the client, co-realtor, attorney, {t.lease ? 'property manager' : 'lender'} — anyone working on this deal.
+                </p>
               )}
             </div>
           </Section>
@@ -909,6 +957,7 @@ export function DealWorkspace(props: {
       {showingModal && (
         <ShowingModal
           mode={showingModal.mode}
+          flavor={deal}
           houses={houses as any}
           initial={showingModal.mode === 'edit' ? showingModal.showing : null}
           onClose={() => setShowingModal(null)}
@@ -951,15 +1000,19 @@ function HouseGlyph() {
   );
 }
 
-function activityLabel(action: string): string {
+function activityLabel(action: string, flavor: DealFlavor): string {
+  const terms = dealTerms(flavor);
   const map: Record<string, string> = {
     deal_created: 'Deal started',
     phase_change: 'Moved to',
     phase_changed: 'Moved to',
-    house_added: 'Home added',
-    house_agreed: 'Home agreed',
-    buyer_added: 'Buyer added',
-    seller_added: 'Seller added',
+    house_added: terms.Property + ' added',
+    house_agreed: terms.Property + ' agreed',
+    house_updated: terms.Property + ' updated',
+    buyer_added: roleLabelFor('buyer', flavor) + ' added',
+    seller_added: roleLabelFor('seller', flavor) + ' added',
+    property_manager_added: 'Property manager added',
+    deal_type_changed: 'Deal type changed to',
     participant_updated: 'Person updated',
     important_date_added: 'Date added',
     deadline_completed: 'Date done',
@@ -971,8 +1024,8 @@ function activityLabel(action: string): string {
   return map[action] || String(action).replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
-function activityTarget(a: { action: string; target: string }, kind: string | null | undefined): string {
-  if (a.action === 'phase_change' || a.action === 'phase_changed') return phaseLabelFor(a.target, kind as any);
+function activityTarget(a: { action: string; target: string }, flavor: DealFlavor): string {
+  if (a.action === 'phase_change' || a.action === 'phase_changed') return phaseLabelFor(a.target, flavor);
   if (a.action === 'deal_fell_through') return String(a.target).replace(/_/g, ' ');
   return a.target;
 }
@@ -1135,6 +1188,7 @@ function DateDoneToggle({ dateId, done }: { dateId: string; done: boolean }) {
  */
 function BuyerInterestPanel({
   data,
+  lease = false,
 }: {
   data: {
     showingCount: number;
@@ -1142,19 +1196,22 @@ function BuyerInterestPanel({
     linkedBuyerCount: number;
     underContractBuyerCount: number;
   };
+  /** On a lease listing the other side is tenants, not buyers. */
+  lease?: boolean;
 }) {
   const { showingCount, tourRequestCount, linkedBuyerCount, underContractBuyerCount } = data;
+  const who = lease ? 'tenant' : 'buyer';
   const tiles = [
-    { label: 'Under contract', value: underContractBuyerCount, strong: true },
-    { label: 'Linked buyers', value: linkedBuyerCount },
+    { label: lease ? 'Terms agreed' : 'Under contract', value: underContractBuyerCount, strong: true },
+    { label: lease ? 'Linked tenants' : 'Linked buyers', value: linkedBuyerCount },
     { label: 'Showings', value: showingCount },
     { label: 'Tour requests', value: tourRequestCount },
   ];
   const any = tiles.some((t) => t.value > 0);
   return (
     <Section
-      title="Buyer interest"
-      description={any ? undefined : 'No buyer activity on this listing yet.'}
+      title={lease ? 'Tenant interest' : 'Buyer interest'}
+      description={any ? undefined : `No ${who} activity on this listing yet.`}
     >
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((t) => (
@@ -1171,7 +1228,7 @@ function BuyerInterestPanel({
         ))}
       </div>
       <p className="mt-3 text-xs text-ink-400">
-        From showings, tour requests and any buyer deal linked to this listing. A buyer&rsquo;s other activity stays private.
+        From showings, tour requests and any {who} deal linked to this listing. A {who}&rsquo;s other activity stays private.
       </p>
     </Section>
   );
@@ -1264,12 +1321,14 @@ function Ago({ iso }: { iso: string }) {
  */
 function ShowingModal({
   mode,
+  flavor,
   houses,
   initial,
   onClose,
   onSubmit,
 }: {
   mode: 'new' | 'edit';
+  flavor: DealFlavor;
   houses: any[];
   initial: any | null;
   onClose: () => void;
@@ -1283,6 +1342,8 @@ function ShowingModal({
   }) => Promise<void>;
 }) {
   const DURATIONS = [15, 30, 45, 60];
+  const terms = dealTerms(flavor);
+  const lease = dealType(flavor).lease;
 
   const initialHouseId: string | null = initial?.house_id ?? (houses[0]?.id ?? null);
   const initialDateTime = initial?.scheduled_at ? toLocalInputValue(new Date(initial.scheduled_at)) : '';
@@ -1341,7 +1402,7 @@ function ShowingModal({
         </div>
         <div className="space-y-4 p-5">
           {mode === 'new' && (
-            <ModalField label="Home">
+            <ModalField label={terms.Property}>
               <select
                 className="input"
                 value={houseId || ''}
@@ -1355,7 +1416,7 @@ function ShowingModal({
                   }
                 }}
               >
-                {houses.length === 0 && <option value="">No homes on this deal yet</option>}
+                {houses.length === 0 && <option value="">No {terms.properties} on this deal yet</option>}
                 {houses.map((h) => (
                   <option key={h.id} value={h.id}>
                     {h.address}
@@ -1384,7 +1445,7 @@ function ShowingModal({
               ))}
             </div>
           </ModalField>
-          <ModalField label="Location" hint="Defaults to the home's address. Add lockbox or meeting-point details if needed.">
+          <ModalField label="Location" hint={`Defaults to the ${terms.property}'s address. Add lockbox or meeting-point details if needed.`}>
             <input
               className="input"
               value={location}
@@ -1403,7 +1464,14 @@ function ShowingModal({
           </ModalField>
 
           {mode === 'new' && (
-            <ModalField label="Extra attendees (optional)" hint="Co-buyers, family, inspectors — anyone not already on the deal.">
+            <ModalField
+              label="Extra attendees (optional)"
+              hint={
+                lease
+                  ? 'Co-tenants, partners, contractors — anyone not already on the deal.'
+                  : 'Co-buyers, family, inspectors — anyone not already on the deal.'
+              }
+            >
               <div className="space-y-2">
                 {attendees.map((a, i) => (
                   <div key={i} className="grid grid-cols-3 gap-1.5">

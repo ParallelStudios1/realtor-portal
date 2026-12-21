@@ -45,13 +45,16 @@ export default async function DealDetailPage({
   const { data: deal } = await service
     .from('client_searches')
     .select(
-      `id, firm_id, client_id, kind, phase, subphase, name, description, attorney_name, attorney_email,
+      `id, firm_id, client_id, kind, transaction_type, property_class, property_type,
+       phase, subphase, name, description, attorney_name, attorney_email,
        attorney_phone, docusign_envelope_url, co_realtor_id, realtor_id,
-       agreed_price, closing_amount, earnest_money, commission_pct,
+       agreed_price, closing_amount, earnest_money, commission_pct, commission_amount,
        contract_url, notes, offer_amount, counter_offer_amount,
        closing_date, closed_message, offer_house_id, house_agreed_at,
        house_agreed_by, house_proposed_house_id, house_proposed_by, house_proposed_at,
        buyer_desired_offer,
+       lease_rate, lease_rate_basis, lease_term_months, lease_start, lease_end, lease_type,
+       leased_sf, security_deposit, ti_allowance_psf, free_rent_months, rent_escalation_pct,
        created_by, created_at, updated_at,
        client:users!client_searches_client_id_fkey ( id, full_name, email, created_at ),
        realtor:users!client_searches_realtor_id_fkey ( id, full_name, email )`
@@ -113,19 +116,21 @@ export default async function DealDetailPage({
   ] = await Promise.all([
     supabase
       .from('client_searches')
-      .select('id, kind, phase, name, created_at')
+      .select('id, kind, transaction_type, property_class, phase, name, created_at')
       .eq('client_id', clientId)
       .eq('firm_id', me.firm_id)
       .order('created_at', { ascending: false }),
     supabase
       .from('houses')
       .select(
-        'id, address, list_price, listing_url, photo_url, status, created_at, ' +
+        'id, address, list_price, listing_url, photo_url, notes, status, created_at, ' +
           'bedrooms, bathrooms, square_feet, ' +
           'is_under_contract, seller_name, seller_email, seller_realtor_name, ' +
           'seller_realtor_email, seller_realtor_firm, ' +
           'listing_status, mls_number, listed_at, commission_pct, sold_price, sold_at, ' +
-          'fmls_updated_at, year_built, lot_acres, annual_taxes, hoa_fee, hoa_frequency'
+          'fmls_updated_at, year_built, lot_acres, annual_taxes, hoa_fee, hoa_frequency, ' +
+          'property_type, units, building_class, zoning, noi, cap_rate, occupancy_pct, ' +
+          'lease_rate, lease_rate_basis, lease_type, opex_psf, parking_spaces, clear_height_ft, loading_docks'
       )
       .eq('search_id', params.id)
       .order('created_at', { ascending: false }),
@@ -199,7 +204,7 @@ export default async function DealDetailPage({
     supabase
       .from('listing_offers')
       .select(
-        'id, house_id, buyer_name, buyer_agent, amount, earnest_money, financing, status, offer_date, notes, created_at'
+        'id, house_id, buyer_name, buyer_agent, amount, earnest_money, financing, status, offer_date, notes, created_at, rate_basis, term_months'
       )
       .eq('search_id', params.id)
       .order('created_at', { ascending: false }),

@@ -5,10 +5,11 @@ import { useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from '@/components/Toast';
 import { createNewDealAction } from './actions';
+import { DealTypePicker, DEFAULT_DEAL_TYPE, type DealTypeValue } from '@/components/DealTypePicker';
 
 /**
  * The two header actions for a client profile: "+ New deal" (opens a quick
- * modal that asks buyer vs seller + an optional name) and a "Quick message"
+ * modal that asks the deal type + an optional name) and a "Quick message"
  * shortcut. Both fire server actions and refresh the profile so the new
  * row shows up in the deals list immediately.
  */
@@ -22,7 +23,8 @@ export function ClientProfileActions({
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<'buyer' | 'seller'>('buyer');
+  const [type, setType] = useState<DealTypeValue>(DEFAULT_DEAL_TYPE);
+  const kind = type.kind;
   const [name, setName] = useState('');
   const [pending, start] = useTransition();
 
@@ -64,26 +66,7 @@ export function ClientProfileActions({
               </button>
             </div>
             <div className="space-y-3 p-5">
-              <label className="block text-sm">
-                <span className="label">Deal type</span>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {(['buyer', 'seller'] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setKind(k)}
-                      className={
-                        'rounded-lg border px-3 py-2 text-sm font-semibold capitalize transition ' +
-                        (kind === k
-                          ? 'border-ink-900 bg-ink-900 text-white'
-                          : 'border-ink-300 bg-white text-ink-700 hover:bg-ink-50')
-                      }
-                    >
-                      {k === 'buyer' ? 'Buyer search' : 'Listing'}
-                    </button>
-                  ))}
-                </div>
-              </label>
+              <DealTypePicker value={type} onChange={setType} />
               <label className="block text-sm">
                 <span className="label">
                   Deal name (optional)
@@ -94,9 +77,13 @@ export function ClientProfileActions({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
-                    kind === 'seller'
-                      ? '"123 Main St listing"'
-                      : '"Westside buyer search"'
+                    type.transaction_type === 'lease'
+                      ? kind === 'seller'
+                        ? '"Suite 200 for lease"'
+                        : '"Office space search"'
+                      : kind === 'seller'
+                        ? '"123 Main St listing"'
+                        : '"Westside buyer search"'
                   }
                 />
                 <p className="mt-1 text-[11px] text-ink-500">
@@ -109,7 +96,7 @@ export function ClientProfileActions({
                 onClick={() =>
                   start(async () => {
                     const r = await createNewDealAction(clientId, {
-                      kind,
+                      ...type,
                       name: name.trim() || undefined,
                     });
                     if (!r.ok) {

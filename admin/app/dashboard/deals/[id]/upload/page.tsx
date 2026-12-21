@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { UploadDocumentClient } from '../../../clients/[id]/upload/UploadDocumentClient';
+import { documentFoldersFor } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Upload document' };
@@ -29,7 +30,7 @@ export default async function DealUploadPage({
   const service = getSupabaseServiceRoleClient();
   const { data: deal } = await service
     .from('client_searches')
-    .select('id, firm_id, client_id, name')
+    .select('id, firm_id, client_id, name, kind, transaction_type, property_class')
     .eq('id', params.id)
     .maybeSingle();
   if (!deal) notFound();
@@ -88,6 +89,7 @@ export default async function DealUploadPage({
         searchId={d.id}
         clientId={d.client_id}
         redirectTo={backHref}
+        folders={documentFoldersFor(deal as any)}
       />
     </main>
   );

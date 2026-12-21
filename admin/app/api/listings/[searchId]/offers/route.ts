@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
-import { authorizeListingDeal, OFFER_STATUS_VALUES } from '@/lib/listingApi';
+import { authorizeListingDeal, offerLeaseFields, OFFER_STATUS_VALUES } from '@/lib/listingApi';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
  *
  * POST /api/listings/[searchId]/offers  body {
  *   house_id?, buyer_name?, buyer_agent?, amount?, earnest_money?,
- *   financing?, status?, offer_date?, notes?
+ *   financing?, status?, offer_date?, notes?,
+ *   rate_basis?, term_months?          (lease proposals / applications)
  * }
  *   → { ok:true, offer } | { ok:false, error }
  *
@@ -39,6 +40,14 @@ export async function POST(
       );
     }
 
+    if (p.amount != null && (!Number.isFinite(Number(p.amount)) || Number(p.amount) < 0)) {
+      return NextResponse.json(
+        { ok: false, error: 'The amount must be a positive number.' },
+        { status: 400 }
+      );
+    }
+    const leaseFields = offerLeaseFields(a.deal, p);
+
     const service = getSupabaseServiceRoleClient();
     const { data, error } = await service
       .from('listing_offers')
@@ -54,10 +63,12 @@ export async function POST(
         status: p.status || 'received',
         offer_date: p.offer_date || null,
         notes: p.notes || null,
+        rate_basis: leaseFields.rate_basis,
+        term_months: leaseFields.term_months,
         created_by: a.me.user_id,
       })
       .select(
-        'id, house_id, buyer_name, buyer_agent, amount, earnest_money, financing, status, offer_date, notes, created_at'
+        'id, house_id, buyer_name, buyer_agent, amount, earnest_money, financing, status, offer_date, notes, created_at, rate_basis, term_months'
       )
       .single();
     if (error) {

@@ -23,8 +23,11 @@ const FOLDERS = [
 export function DocumentRow({
   clientId,
   doc,
+  folders = FOLDERS,
 }: {
   clientId: string;
+  /** Folders for this kind of deal (lib/dealKind documentFoldersFor). */
+  folders?: string[];
   doc: {
     id: string;
     name: string;
@@ -126,7 +129,7 @@ export function DocumentRow({
                 })
               }
             >
-              {FOLDERS.map((f) => (
+              {(folders.includes(doc.folder || 'General') ? folders : [doc.folder || 'General', ...folders]).map((f) => (
                 <option key={f}>{f}</option>
               ))}
             </select>

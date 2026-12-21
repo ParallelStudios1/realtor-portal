@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { isFirmPlanActive } from '@/lib/planGate';
+import { normalizeDealType } from '@/lib/dealKind';
 
 /**
  * Start a deal without picking a client first.
@@ -22,6 +23,9 @@ import { isFirmPlanActive } from '@/lib/planGate';
 export async function createBlankDealAction(payload: {
   name: string;
   kind?: 'buyer' | 'seller' | 'both' | null;
+  transaction_type?: string | null;
+  property_class?: string | null;
+  property_type?: string | null;
 }) {
   const me = await getMe();
   if (!me?.firm_id) {
@@ -58,10 +62,9 @@ export async function createBlankDealAction(payload: {
   }
 
   const service = getSupabaseServiceRoleClient();
-  // kind defaults to 'buyer' so downstream UI doesn't have to handle null
-  // - most cases are buyer-side anyway. The realtor can change it later
-  // from the deal workspace.
-  const kind = payload.kind === 'seller' ? 'seller' : 'buyer';
+  // Defaults to a residential buyer deal so downstream UI never handles
+  // nulls. The realtor can change the deal type later from the workspace.
+  const type = normalizeDealType(payload);
   const { data: created, error } = await service
     .from('client_searches')
     .insert({
@@ -73,7 +76,7 @@ export async function createBlankDealAction(payload: {
       created_by: me!.user_id,
       name,
       phase: 'searching',
-      kind,
+      ...type,
     })
     .select('id')
     .single();

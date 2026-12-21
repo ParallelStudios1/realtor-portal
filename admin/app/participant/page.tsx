@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
-import { phaseLabelFor } from '@/lib/dealKind';
+import { dealTerms, dealValueLabel, isLeaseDeal, phaseLabelFor } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Your deals' };
@@ -17,8 +17,20 @@ const ROLE_LABEL: Record<string, string> = {
   appraiser: 'Appraiser',
   title_agent: 'Title agent',
   mortgage_broker: 'Mortgage broker',
+  property_manager: 'Property manager',
   other: 'Other',
 };
+
+/** Group heading: buyer/seller read as tenant/landlord when those deals are leases. */
+function groupLabel(role: string, list: any[]): string {
+  if (role !== 'buyer' && role !== 'seller') return ROLE_LABEL[role] || role;
+  const leases = list.filter((p) => isLeaseDeal(p.search)).length;
+  const sale = role === 'buyer' ? 'Buyer' : 'Seller';
+  const lease = role === 'buyer' ? 'Tenant' : 'Landlord';
+  if (leases === 0) return sale;
+  if (leases === list.length) return lease;
+  return `${sale} / ${lease.toLowerCase()}`;
+}
 
 const ROLE_COLOR: Record<string, string> = {
   buyer: '#2563EB',
@@ -31,6 +43,7 @@ const ROLE_COLOR: Record<string, string> = {
   appraiser: '#D97706',
   title_agent: '#DC2626',
   mortgage_broker: '#16A34A',
+  property_manager: '#0D9488',
   other: '#64748B',
 };
 
@@ -85,7 +98,8 @@ export default async function ParticipantHome() {
     .select(
       `id, role, represents, house_id, can_view_documents, can_view_financials, search_id, created_at,
        search:client_searches (
-         id, phase, kind, agreed_price, closing_amount, offer_house_id,
+         id, phase, kind, transaction_type, property_class, agreed_price, closing_amount,
+         lease_rate, lease_rate_basis, offer_house_id,
          firm:firms ( name, logo_url, brand_color ),
          client:users!client_searches_client_id_fkey ( full_name, email ),
          realtor:users!client_searches_realtor_id_fkey ( full_name, email )
@@ -174,7 +188,7 @@ export default async function ParticipantHome() {
                   className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: ROLE_COLOR[role] || '#64748B' }}
                 />
-                {ROLE_LABEL[role] || role}
+                {groupLabel(role, list)}
                 <span className="font-normal text-ink-400">{list.length}</span>
               </h2>
               <div className="grid gap-3 md:grid-cols-2">
@@ -189,7 +203,7 @@ export default async function ParticipantHome() {
                     p.role === 'seller'
                       ? 'Your listing'
                       : p.role === 'buyer'
-                        ? 'The home'
+                        ? 'The ' + dealTerms(s).property
                         : 'Property';
                   return (
                     <Link
@@ -228,17 +242,11 @@ export default async function ParticipantHome() {
                                 color: brand,
                               }}
                             >
-                              {phaseLabelFor(s.phase, s.kind)}
+                              {phaseLabelFor(s.phase, s)}
                             </span>
-                            {s.kind && (
-                              <span>
-                                · {s.kind === 'seller' ? 'Listing' : 'Buyer'} deal
-                              </span>
-                            )}
-                            {p.can_view_financials && s.agreed_price && (
-                              <span className="font-semibold text-ink-900">
-                                · ${Number(s.agreed_price).toLocaleString()}
-                              </span>
+                            {s.kind && <span>· {dealTerms(s).typeLabel}</span>}
+                            {p.can_view_financials && dealValueLabel(s) && (
+                              <span className="font-semibold text-ink-900">· {dealValueLabel(s)}</span>
                             )}
                           </div>
                         </div>

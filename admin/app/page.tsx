@@ -290,7 +290,7 @@ export default function HomePage() {
               {
                 title: 'One workspace per deal',
                 body:
-                  'Phase tracking, key dates, the contract, the parties (buyer, seller, both agents, attorney, lender), messages, and documents, all on one page instead of scattered across your inbox.',
+                  'Residential or commercial, sale or lease. Phase tracking, key dates, the contract or lease, the parties (buyer or tenant, seller or landlord, both agents, attorney, lender), messages, and documents, all on one page instead of scattered across your inbox.',
                 icon: (
                   <>
                     <rect x="3" y="4" width="18" height="16" rx="2" />

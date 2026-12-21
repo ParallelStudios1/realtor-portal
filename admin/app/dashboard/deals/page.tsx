@@ -4,6 +4,7 @@ import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { DealsBoard } from './DealsBoard';
 import { PageHeader } from '@/components/ui';
+import { dealTerms, isLeaseDeal } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Deals' };
@@ -32,7 +33,8 @@ export default async function DealsListPage({
   let qb = supabase
     .from('client_searches')
     .select(
-      `id, name, kind, phase, updated_at, created_at, agreed_price,
+      `id, name, kind, transaction_type, property_class, lease_rate, lease_rate_basis,
+       phase, updated_at, created_at, agreed_price,
        client:users!client_searches_client_id_fkey ( id, full_name, email ),
        realtor:users!client_searches_realtor_id_fkey ( id, full_name, email )`
     )
@@ -72,7 +74,8 @@ export default async function DealsListPage({
       let gqb = service
         .from('client_searches')
         .select(
-          `id, name, kind, phase, updated_at, created_at, agreed_price, firm_id,
+          `id, name, kind, transaction_type, property_class, lease_rate, lease_rate_basis,
+           phase, updated_at, created_at, agreed_price, firm_id,
            client:users!client_searches_client_id_fkey ( id, full_name, email ),
            realtor:users!client_searches_realtor_id_fkey ( id, full_name, email ),
            host:firms!client_searches_firm_id_fkey ( name )`
@@ -112,6 +115,8 @@ export default async function DealsListPage({
       d.realtor?.email,
       d.phase,
       d.kind,
+      dealTerms(d).typeLabel,
+      dealTerms(d).flavorLabel,
       d._hostFirm,
     ]
       .filter(Boolean)
@@ -132,6 +137,14 @@ export default async function DealsListPage({
   for (const d of mergedRaw) byPhase[d.phase as string] = (byPhase[d.phase as string] || 0) + 1;
   const total = mergedRaw.length;
   const active = total - (byPhase.closed || 0);
+
+  // Does this firm run any leases? Then stage filters name both kinds.
+  const { count: leaseCount } = await supabase
+    .from('client_searches')
+    .select('id', { count: 'exact', head: true })
+    .eq('firm_id', me.firm_id!)
+    .eq('transaction_type', 'lease');
+  const hasLeases = (leaseCount ?? 0) > 0 || guestDeals.some((d) => isLeaseDeal(d));
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -178,6 +191,7 @@ export default async function DealsListPage({
         phaseFilter={phaseFilter || 'all'}
         query={query}
         view={view}
+        hasLeases={hasLeases}
       />
     </main>
   );

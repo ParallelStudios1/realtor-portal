@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { UploadDocumentClient } from './UploadDocumentClient';
+import { documentFoldersFor } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Upload document' };
@@ -33,7 +34,7 @@ export default async function UploadDocPage({
   if (searchParams?.searchId) {
     const { data } = await supabase
       .from('client_searches')
-      .select('id, firm_id')
+      .select('id, firm_id, kind, transaction_type, property_class')
       .eq('id', searchParams.searchId)
       .eq('firm_id', me.firm_id!)
       .maybeSingle();
@@ -42,7 +43,7 @@ export default async function UploadDocPage({
   if (!search) {
     const { data } = await supabase
       .from('client_searches')
-      .select('id, firm_id')
+      .select('id, firm_id, kind, transaction_type, property_class')
       .eq('client_id', params.id)
       .eq('firm_id', me.firm_id!)
       .order('created_at', { ascending: false })
@@ -71,6 +72,7 @@ export default async function UploadDocPage({
         firmId={search.firm_id}
         searchId={search.id}
         clientId={params.id}
+        folders={documentFoldersFor(search as any)}
       />
     </main>
   );

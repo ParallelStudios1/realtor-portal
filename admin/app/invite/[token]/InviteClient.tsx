@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useFormStatus } from 'react-dom';
 import { acceptInviteAction } from './actions';
+import { dealType } from '@/lib/dealKind';
 import { AuthShell, AuthNotice } from '@/components/AuthShell';
 
 type Firm = {
@@ -76,7 +77,9 @@ export function InviteClient({
     ? { name: firm.name, logoUrl: firm.logo_url, color: firm.brand_color, tagline: firm.tagline }
     : null;
 
-  const dealWord = search?.kind === 'seller' ? 'sale' : 'purchase';
+  // "purchase" / "sale", or "lease" on a lease deal.
+  const lease = dealType(search).lease;
+  const dealWord = lease ? 'lease' : search?.kind === 'seller' ? 'sale' : 'purchase';
   const dealName = search?.client?.full_name || search?.name || null;
 
   if (invite.accepted_at) {
@@ -124,7 +127,7 @@ export function InviteClient({
   const intro = (
     <>
       <h1 className="text-2xl font-semibold tracking-tight text-ink-900">
-        You&rsquo;ve been added as {roleWord(role)}
+        You&rsquo;ve been added as {roleWord(role, lease)}
       </h1>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-500">
         <span className="font-medium text-ink-800">{inviterName}</span>
@@ -196,7 +199,7 @@ export function InviteClient({
     <AuthShell brand={brand}>
       {intro}
       <p className="mt-4 rounded-xl bg-ink-50 px-3.5 py-3 text-sm leading-relaxed text-ink-600">
-        {explainer(role, firm?.name || 'the firm')}
+        {explainer(role, firm?.name || 'the firm', lease)}
       </p>
       <form action={acceptInviteAction} className="mt-6 space-y-4">
         <input type="hidden" name="token" value={invite.token} />
@@ -228,7 +231,7 @@ export function InviteClient({
   );
 }
 
-function roleWord(role: string): string {
+function roleWord(role: string, lease = false): string {
   switch (role) {
     case 'realtor':
       return 'the realtor';
@@ -237,9 +240,11 @@ function roleWord(role: string): string {
     case 'attorney':
       return 'the attorney';
     case 'buyer':
-      return 'a buyer';
+      return lease ? 'a tenant' : 'a buyer';
     case 'seller':
-      return 'a seller';
+      return lease ? 'the landlord' : 'a seller';
+    case 'property_manager':
+      return 'the property manager';
     case 'inspector':
       return 'the inspector';
     case 'lender':
@@ -255,13 +260,15 @@ function roleWord(role: string): string {
   }
 }
 
-function explainer(role: string, firmName: string): string {
+function explainer(role: string, firmName: string, lease = false): string {
   if (role === 'realtor' || role === 'co_realtor')
     return `Your account is free. You'll see this deal's documents, dates and messages, and can add documents yourself. ${firmName} covers everything on this deal.`;
   if (role === 'attorney')
     return 'Free for you. Review the contract, documents, signing status and key dates, and message every party in one place.';
   if (role === 'buyer' || role === 'seller')
-    return "Follow every step from offer to closing, see your documents and dates, and message your team. There's a phone app too, for updates as they happen.";
+    return lease
+      ? "Follow every step to a signed lease, see your documents and dates, and message your team. There's a phone app too, for updates as they happen."
+      : "Follow every step from offer to closing, see your documents and dates, and message your team. There's a phone app too, for updates as they happen.";
   return "Free for you. You'll see the parts of this deal that were shared with you — documents, dates and messages, depending on your role.";
 }
 

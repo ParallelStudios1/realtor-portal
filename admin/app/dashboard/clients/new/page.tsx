@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/supabaseSsr';
+import { DealTypePicker } from '@/components/DealTypePicker';
 import { inviteClientAction } from './actions';
 
 export const metadata = { title: 'Invite client · Realtor Portal' };
@@ -66,18 +67,7 @@ export default async function NewClientPage({ searchParams }: { searchParams: { 
             className="input mt-1"
           />
         </div>
-        <div>
-          <label htmlFor="role_in_deal" className="label">They are the…</label>
-          <select
-            id="role_in_deal"
-            name="role_in_deal"
-            className="input mt-1"
-          >
-            <option value="buyer">Buyer</option>
-            <option value="seller">Seller</option>
-            <option value="both">Both</option>
-          </select>
-        </div>
+        <DealTypePicker withHiddenInputs />
 
         {/* Default OFF - we no longer auto-create a deal when a client is
             invited. A client can have many deals over time. Toggle this on

@@ -7,6 +7,7 @@ import { isFirmPlanActive } from '@/lib/planGate';
 import { defaultPartyPermissions } from '@/lib/partyPermissions';
 import { notify } from '@/lib/notify';
 import { escapeHtml } from '@/lib/email';
+import { normalizeDealType, roleLabelFor } from '@/lib/dealKind';
 
 /**
  * Attorney-led deal creation.
@@ -45,6 +46,7 @@ const INVITABLE_ROLES = new Set([
   'lender',
   'inspector',
   'title_agent',
+  'property_manager',
   'other',
 ]);
 
@@ -80,6 +82,12 @@ export async function createAttorneyDealAction(formData: FormData) {
   // ---- Parse inputs ----
   const name = ((formData.get('name') as string) || '').trim();
   const kind = ((formData.get('kind') as string) || 'buyer').trim();
+  const dealType = normalizeDealType({
+    kind,
+    transaction_type: formData.get('transaction_type'),
+    property_class: formData.get('property_class'),
+    property_type: formData.get('property_type'),
+  });
   const phase = ((formData.get('phase') as string) || 'searching').trim();
   const address = ((formData.get('address') as string) || '').trim();
   const notes = ((formData.get('notes') as string) || '').trim();
@@ -96,7 +104,7 @@ export async function createAttorneyDealAction(formData: FormData) {
     if (!pname && !email) return; // section left blank — fine
     if (!INVITABLE_ROLES.has(role)) back(`"${role}" is not an invitable role.`);
     if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-      back(`Enter a valid email for the ${role.replace('_', ' ')}.`);
+      back(`Enter a valid email for the ${roleLabelFor(role, dealType).toLowerCase()}.`);
     // One row per email — the referring realtor typed twice shouldn't get
     // two participant rows and two invites.
     if (parties.some((p) => p.email === email)) return;
@@ -133,7 +141,7 @@ export async function createAttorneyDealAction(formData: FormData) {
     .insert({
       firm_id: me.firm_id,
       name,
-      kind,
+      ...dealType,
       phase,
       orchestrated_by: 'attorney',
       created_by: me.user_id,
@@ -157,6 +165,7 @@ export async function createAttorneyDealAction(formData: FormData) {
       firm_id: me.firm_id,
       search_id: dealId,
       address,
+      property_type: dealType.property_type,
     });
   }
 
@@ -244,7 +253,7 @@ export async function createAttorneyDealAction(formData: FormData) {
       console.error('[attorney/new] deal_invites failed', e?.message || e);
     }
 
-    const rolePretty = p.role.replace(/_/g, ' ');
+    const rolePretty = roleLabelFor(p.role, dealType).toLowerCase();
     const subject = `${attorneyName} added you to a real-estate deal`;
     const html = `
       <div style="font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;font-size:15px;color:#0F172A;max-width:560px;padding:24px">

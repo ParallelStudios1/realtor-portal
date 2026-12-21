@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { sendEmail, escapeHtml } from '@/lib/email';
+import { dealTerms, normalizeDealType } from '@/lib/dealKind';
 
 /**
  * Invite a client. Several things have to happen for the rest of the app to
@@ -32,9 +33,16 @@ export async function inviteClientAction(fd: FormData) {
 
   const fullName = (fd.get('full_name') as string)?.trim();
   const email = (fd.get('email') as string)?.trim().toLowerCase();
-  const roleInDeal = ((fd.get('role_in_deal') as string) || 'buyer') as
-    | 'buyer'
-    | 'seller';
+  const address = ((fd.get('address') as string) || '').trim();
+  // Deal type from the picker. `role_in_deal` is the older field name.
+  const dealType = normalizeDealType({
+    kind: fd.get('kind') ?? fd.get('role_in_deal'),
+    transaction_type: fd.get('transaction_type'),
+    property_class: fd.get('property_class'),
+    property_type: fd.get('property_type'),
+  });
+  const roleInDeal = dealType.kind;
+  const terms = dealTerms(dealType);
 
   if (!fullName || !email) {
     redirect('/dashboard/clients/new?error=' + encodeURIComponent('Name and email required.'));
@@ -142,10 +150,11 @@ export async function inviteClientAction(fd: FormData) {
           realtor_id: me!.user_id,
           // Deal admin = the staffer creating/inviting this client's deal.
           created_by: me!.user_id,
-          name:
-            fullName + (roleInDeal === 'seller' ? "'s Listing" : "'s Search"),
+          name: dealType.transaction_type === 'sale' && dealType.property_class === 'residential'
+            ? fullName + (roleInDeal === 'seller' ? "'s Listing" : "'s Search")
+            : fullName + "'s " + terms.typeLabel.toLowerCase(),
           phase: 'searching',
-          kind: roleInDeal,
+          ...dealType,
         })
         .select('id')
         .single();
@@ -158,6 +167,27 @@ export async function inviteClientAction(fd: FormData) {
         );
       }
       searchId = createdSearch?.id ?? null;
+    }
+  }
+
+  // The form's optional property address becomes the deal's first property
+  // (on a listing, the trigger makes it the listing). Skip it if this deal
+  // already has that address.
+  if (searchId && address) {
+    const { data: same } = await service
+      .from('houses')
+      .select('id')
+      .eq('search_id', searchId)
+      .ilike('address', address.replace(/[\\%_]/g, '\\$&'))
+      .limit(1);
+    if (!same || same.length === 0) {
+      const { error: houseErr } = await service.from('houses').insert({
+        firm_id: me!.firm_id,
+        search_id: searchId,
+        address,
+        property_type: dealType.property_type,
+      });
+      if (houseErr) console.error('[inviteClientAction] house insert failed', houseErr);
     }
   }
 
@@ -200,7 +230,7 @@ export async function inviteClientAction(fd: FormData) {
       const html = `
 <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">
   <p style="margin:0 0 16px;">Hi ${safeName},</p>
-  <p style="margin:0 0 16px;">${safeRealtor} at <strong>${safeFirm}</strong> invited you to your ${roleInDeal === 'seller' ? 'home sale' : 'home search'} on Realtor Portal - where you'll track listings, tours, documents, and messages in one place.</p>
+  <p style="margin:0 0 16px;">${safeRealtor} at <strong>${safeFirm}</strong> invited you to your ${terms.journey} on Realtor Portal - where you'll track ${escapeHtml(terms.properties)}, tours, documents, and messages in one place.</p>
   <p style="margin:24px 0;">
     <a href="${inviteUrl}" style="display:inline-block;background:#0f172a;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;text-decoration:none;">Set up your account &rarr;</a>
   </p>
@@ -210,7 +240,7 @@ export async function inviteClientAction(fd: FormData) {
       const text = [
         `Hi ${fullName},`,
         '',
-        `${realtorName} at ${firmName} invited you to your ${roleInDeal === 'seller' ? 'home sale' : 'home search'} on Realtor Portal.`,
+        `${realtorName} at ${firmName} invited you to your ${terms.journey} on Realtor Portal.`,
         '',
         `Set up your account: ${inviteUrl}`,
         '',

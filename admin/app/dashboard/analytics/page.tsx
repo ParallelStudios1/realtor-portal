@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { getSeatUsage } from '@/lib/seats';
+import { isLeaseDeal, totalLeaseValue } from '@/lib/dealKind';
 import { tierHasFeature } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
@@ -68,8 +69,9 @@ export default async function AnalyticsPage() {
   let dealsQuery = db
     .from('client_searches')
     .select(
-      `id, name, kind, phase, agreed_price, closing_amount, closing_date,
+      `id, name, kind, transaction_type, property_class, phase, agreed_price, closing_amount, closing_date,
        commission_pct, created_at, updated_at, realtor_id,
+       lease_rate, lease_rate_basis, leased_sf, lease_term_months, rent_escalation_pct, free_rent_months,
        client:users!client_searches_client_id_fkey ( id, full_name, email ),
        realtor:users!client_searches_realtor_id_fkey ( id, full_name, email )`
     )
@@ -122,7 +124,21 @@ export default async function AnalyticsPage() {
   const activeDeals = deals.filter((d) => d.phase !== 'closed');
   const activeDealCount = activeDeals.length;
 
-  const pipelineValue = activeDeals.reduce((sum, d) => {
+  // Sale volume and lease value are different money: a lease's rent is never
+  // added to sale prices. Leases are measured by total base rent over the term.
+  const leaseValue = (d: DealRow) =>
+    totalLeaseValue({
+      rate: d.lease_rate,
+      basis: d.lease_rate_basis,
+      sf: d.leased_sf,
+      termMonths: d.lease_term_months,
+      escalationPct: d.rent_escalation_pct,
+      freeRentMonths: d.free_rent_months,
+    }) ?? 0;
+  const leaseDeals = deals.filter((d) => isLeaseDeal(d));
+  const hasLeases = leaseDeals.length > 0;
+
+  const pipelineValue = activeDeals.filter((d) => !isLeaseDeal(d)).reduce((sum, d) => {
     const v =
       d.agreed_price != null
         ? Number(d.agreed_price)
@@ -139,9 +155,20 @@ export default async function AnalyticsPage() {
   );
   const closedThisMonthCount = closedThisMonth.length;
   const closedThisMonthAmount = closedThisMonth.reduce(
-    (s, d) => s + (d.closing_amount ? Number(d.closing_amount) : 0),
+    (s, d) => s + (!isLeaseDeal(d) && d.closing_amount ? Number(d.closing_amount) : 0),
     0
   );
+  const leasesSignedThisQuarter = leaseDeals.filter(
+    (d) =>
+      d.phase === 'closed' &&
+      d.closing_date &&
+      new Date(d.closing_date) >= quarterStart &&
+      new Date(d.closing_date) <= now
+  );
+  const leaseValueThisQuarter = leasesSignedThisQuarter.reduce((s, d) => s + leaseValue(d), 0);
+  const activeLeaseValue = leaseDeals
+    .filter((d) => d.phase !== 'closed')
+    .reduce((s, d) => s + leaseValue(d), 0);
 
   const closedThisQuarter = deals.filter(
     (d) =>
@@ -188,12 +215,14 @@ export default async function AnalyticsPage() {
     const p = (d.phase || 'searching') as string;
     if (!byPhase[p]) byPhase[p] = { count: 0, value: 0 };
     byPhase[p].count += 1;
-    const v =
-      d.agreed_price != null
+    // Leases count toward each stage but not toward its sale-price total.
+    const v = isLeaseDeal(d)
+      ? 0
+      : d.agreed_price != null
         ? Number(d.agreed_price)
         : d.closing_amount != null
-        ? Number(d.closing_amount)
-        : listPriceBySearch[d.id] ?? 0;
+          ? Number(d.closing_amount)
+          : listPriceBySearch[d.id] ?? 0;
     byPhase[p].value += Number.isFinite(v) ? v : 0;
   }
   const maxPhaseCount = Math.max(1, ...Object.values(byPhase).map((p) => p.count));
@@ -219,7 +248,7 @@ export default async function AnalyticsPage() {
         'Unknown realtor';
       if (!tally[rid]) tally[rid] = { closed: 0, total: 0, name };
       tally[rid].closed += 1;
-      tally[rid].total += d.closing_amount ? Number(d.closing_amount) : 0;
+      tally[rid].total += !isLeaseDeal(d) && d.closing_amount ? Number(d.closing_amount) : 0;
     }
     topRealtors = Object.entries(tally)
       .map(([id, v]) => ({ id, name: v.name, closed: v.closed, total: v.total }))
@@ -290,10 +319,10 @@ export default async function AnalyticsPage() {
           sub={`${deals.length} total`}
         />
         <Kpi
-          label="Pipeline value"
+          label={hasLeases ? 'Sales pipeline' : 'Pipeline value'}
           value={formatMoney(pipelineValue)}
           accent="emerald"
-          sub="Active deals · agreed or list price"
+          sub={hasLeases ? 'Active sales · agreed or list price' : 'Active deals · agreed or list price'}
         />
         <Kpi
           label="Closed this month"
@@ -308,6 +337,29 @@ export default async function AnalyticsPage() {
           sub={`${closedThisQuarter.length} closed this quarter`}
         />
       </section>
+
+      {hasLeases && (
+        <section className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Kpi
+            label="Active leases"
+            value={leaseDeals.filter((d) => d.phase !== 'closed').length.toLocaleString()}
+            accent="blue"
+            sub={`${leaseDeals.length} lease ${leaseDeals.length === 1 ? 'deal' : 'deals'} total`}
+          />
+          <Kpi
+            label="Lease value in progress"
+            value={formatMoney(activeLeaseValue)}
+            accent="emerald"
+            sub="Total base rent on active leases"
+          />
+          <Kpi
+            label="Leases signed this quarter"
+            value={leasesSignedThisQuarter.length.toLocaleString()}
+            accent="violet"
+            sub={formatMoney(leaseValueThisQuarter) + ' total base rent'}
+          />
+        </section>
+      )}
 
       {/* Pipeline by phase */}
       <section className="mt-8 overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-soft">
@@ -421,7 +473,7 @@ export default async function AnalyticsPage() {
                   ? formatMoney(
                       closedThisQuarter.reduce(
                         (s, d) =>
-                          s + (d.closing_amount ? Number(d.closing_amount) : 0),
+                          s + (!isLeaseDeal(d) && d.closing_amount ? Number(d.closing_amount) : 0),
                         0
                       )
                     ) + ' total volume'
@@ -541,6 +593,14 @@ type DealRow = {
   id: string;
   name: string | null;
   kind: string | null;
+  transaction_type?: string | null;
+  property_class?: string | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
+  leased_sf?: number | null;
+  lease_term_months?: number | null;
+  rent_escalation_pct?: number | null;
+  free_rent_months?: number | null;
   phase: string | null;
   agreed_price: number | null;
   closing_amount: number | null;
@@ -640,7 +700,10 @@ function prettyPhase(p: string | null | undefined): string {
 function humanizeAction(action: string): string {
   const map: Record<string, string> = {
     phase_change: 'moved the deal to',
-    house_added: 'added a house -',
+    house_added: 'added a property -',
+    house_updated: 'updated a property -',
+    deal_type_changed: 'changed the deal type to',
+    property_manager_added: 'added a property manager -',
     tour_confirmed: 'confirmed a tour for',
     tour_declined: 'declined a tour for',
     tour_requested: 'requested a tour for',

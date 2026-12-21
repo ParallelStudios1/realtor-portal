@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/supabaseSsr';
+import { normalizeDealType } from '@/lib/dealKind';
+import { DealTypePicker } from '@/components/DealTypePicker';
 import { createBlankDealAction } from './actions';
 import { SubmitStartDeal } from './SubmitStartDeal';
 
@@ -10,23 +12,29 @@ export const dynamic = 'force-dynamic';
 /**
  * "Start a new deal" - no client required.
  *
- * Just a name + a buyer/seller flag. The realtor lands on the deal
- * workspace right after and uses Add Party to attach whoever's actually
- * involved: existing client, brand-new client, co-realtor, attorney, etc.
+ * A name plus what kind of deal it is (residential or commercial, sale or
+ * lease, which side). The realtor lands on the deal workspace right after
+ * and uses Add Party to attach whoever's actually involved.
  */
 export default async function NewDealPage({
   searchParams,
 }: {
   // `name`/`kind` prefill the form when starting a deal from a contact/client,
   // so the realtor doesn't retype what the app already knows.
-  searchParams: { error?: string; name?: string; kind?: string };
+  searchParams: {
+    error?: string;
+    name?: string;
+    kind?: string;
+    transaction_type?: string;
+    property_class?: string;
+  };
 }) {
   // Attorney-led deals have their own intake (referring realtor is the
   // client) — send law firms there so there's exactly one deal-setup flow.
   const me = await getMe();
   if ((me as any)?.firm_type === 'law_firm') redirect('/attorney/new');
   const prefillName = searchParams.name || '';
-  const prefillKind = searchParams.kind === 'seller' ? 'seller' : 'buyer';
+  const prefillType = normalizeDealType(searchParams);
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
       <Link
@@ -55,6 +63,9 @@ export default async function NewDealPage({
             kind: ((fd.get('kind') as string) || 'buyer') as
               | 'buyer'
               | 'seller',
+            transaction_type: (fd.get('transaction_type') as string) || 'sale',
+            property_class: (fd.get('property_class') as string) || 'residential',
+            property_type: (fd.get('property_type') as string) || null,
           });
         }}
         className="mt-8 space-y-4 rounded-xl border border-ink-200 bg-white p-6 shadow-soft"
@@ -69,7 +80,7 @@ export default async function NewDealPage({
             type="text"
             required
             defaultValue={prefillName}
-            placeholder="e.g. Westside buyer search, 123 Main St listing"
+            placeholder="e.g. Westside buyer search, 123 Main St listing, Suite 200 lease"
             className="input mt-1.5"
             autoFocus
           />
@@ -78,41 +89,7 @@ export default async function NewDealPage({
           </p>
         </div>
 
-        <div>
-          <label className="label">Deal type</label>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-ink-300 bg-white p-3 text-sm hover:bg-ink-50">
-              <input
-                type="radio"
-                name="kind"
-                value="buyer"
-                defaultChecked={prefillKind === 'buyer'}
-                className="mt-0.5 h-4 w-4 accent-ink-900"
-              />
-              <span>
-                <span className="block font-semibold">Buyer search</span>
-                <span className="block text-[11px] text-ink-500">
-                  Helping someone find a place.
-                </span>
-              </span>
-            </label>
-            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-ink-300 bg-white p-3 text-sm hover:bg-ink-50">
-              <input
-                type="radio"
-                name="kind"
-                value="seller"
-                defaultChecked={prefillKind === 'seller'}
-                className="mt-0.5 h-4 w-4 accent-ink-900"
-              />
-              <span>
-                <span className="block font-semibold">Listing</span>
-                <span className="block text-[11px] text-ink-500">
-                  Selling a specific property.
-                </span>
-              </span>
-            </label>
-          </div>
-        </div>
+        <DealTypePicker defaultValue={prefillType} withHiddenInputs />
 
         <SubmitStartDeal />
 

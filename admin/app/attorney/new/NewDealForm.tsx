@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
+import { DealTypePicker, DEFAULT_DEAL_TYPE, type DealTypeValue } from '@/components/DealTypePicker';
+import { dealTerms, dealType as flavorOf, phaseLabelFor, roleLabelFor } from '@/lib/dealKind';
 
 /**
  * Attorney deal intake, shaped like the file actually arrives.
@@ -16,15 +18,38 @@ import { useFormStatus } from 'react-dom';
 type ExtraRow = { id: number; role: string; name: string; email: string };
 
 const EXTRA_ROLES = [
-  { value: 'co_realtor', label: "Other side's realtor" },
-  { value: 'realtor', label: 'Another realtor' },
-  { value: 'buyer', label: 'Buyer' },
-  { value: 'seller', label: 'Seller' },
-  { value: 'lender', label: 'Lender' },
-  { value: 'inspector', label: 'Inspector' },
-  { value: 'title_agent', label: 'Title agent' },
-  { value: 'other', label: 'Other' },
+  'co_realtor',
+  'realtor',
+  'buyer',
+  'seller',
+  'lender',
+  'inspector',
+  'title_agent',
+  'property_manager',
+  'other',
 ];
+
+function extraRoleLabel(role: string, type: DealTypeValue) {
+  if (role === 'co_realtor') return "Other side's realtor";
+  if (role === 'realtor') return 'Another realtor';
+  return roleLabelFor(role, type);
+}
+
+/** Starting-stage choices, worded for the kind of deal. */
+function stageOptions(type: DealTypeValue) {
+  const t = flavorOf(type);
+  const later =
+    t.key === 'res_lease'
+      ? ['Already approved', 'Already at lease signing']
+      : t.key === 'com_lease'
+        ? ['LOI already signed', 'Already at lease signing']
+        : ['Already under contract', 'Already closing'];
+  return [
+    { value: 'searching', label: `${phaseLabelFor('searching', type)} (default)` },
+    { value: 'under_contract', label: later[0] },
+    { value: 'closing', label: later[1] },
+  ];
+}
 
 let nextId = 1;
 
@@ -33,10 +58,10 @@ export function NewDealForm({
 }: {
   action: (formData: FormData) => Promise<void> | void;
 }) {
-  const [kind, setKind] = useState<'buyer' | 'seller'>('buyer');
+  const [type, setType] = useState<DealTypeValue>(DEFAULT_DEAL_TYPE);
   const [extras, setExtras] = useState<ExtraRow[]>([]);
 
-  const principal = kind === 'buyer' ? 'Buyer' : 'Seller';
+  const principal = dealTerms(type).clientRole;
 
   const addRow = () =>
     setExtras((p) => [...p, { id: nextId++, role: 'lender', name: '', email: '' }]);
@@ -62,41 +87,28 @@ export function NewDealForm({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="kind" className="block text-sm font-medium">
-              Which side is this file?
-            </label>
-            <select
-              id="kind"
-              name="kind"
-              value={kind}
-              onChange={(e) => setKind(e.target.value as 'buyer' | 'seller')}
-              className="input mt-1.5"
-            >
-              <option value="buyer">Buyer side</option>
-              <option value="seller">Seller side</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="phase" className="block text-sm font-medium">
-              Starting stage
-            </label>
-            {/* Same starting point as a realtor-created deal. The guided
-                phase transitions in the workspace (with their follow-up
-                questions) take it from here — but a file that arrives already
-                under contract can start there. */}
-            <select
-              id="phase"
-              name="phase"
-              defaultValue="searching"
-              className="input mt-1.5"
-            >
-              <option value="searching">Home search (default)</option>
-              <option value="under_contract">Already under contract</option>
-              <option value="closing">Already closing</option>
-            </select>
-          </div>
+        <DealTypePicker value={type} onChange={setType} withHiddenInputs />
+
+        <div>
+          <label htmlFor="phase" className="block text-sm font-medium">
+            Starting stage
+          </label>
+          {/* Same starting point as a realtor-created deal. The guided
+              phase transitions in the workspace (with their follow-up
+              questions) take it from here — but a file that arrives already
+              under contract can start there. */}
+          <select
+            id="phase"
+            name="phase"
+            defaultValue="searching"
+            className="input mt-1.5"
+          >
+            {stageOptions(type).map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>
@@ -157,9 +169,7 @@ export function NewDealForm({
           <input
             name="principal_email"
             type="email"
-            placeholder={
-              kind === 'buyer' ? 'buyer@example.com' : 'seller@example.com'
-            }
+            placeholder={principal.toLowerCase() + '@example.com'}
             className="input"
             aria-label={`${principal} email`}
           />
@@ -183,9 +193,9 @@ export function NewDealForm({
                 className="input w-44 shrink-0"
                 aria-label="Role"
               >
-                {EXTRA_ROLES.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
+                {EXTRA_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {extraRoleLabel(role, type)}
                   </option>
                 ))}
               </select>

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { notify } from '@/lib/notify';
+import { dealTerms, phaseLabelFor } from '@/lib/dealKind';
 import { escapeHtml } from '@/lib/email';
 
 /**
@@ -134,11 +135,13 @@ export async function markAgreedHouseAction(
 
   const { data: search } = await service
     .from('client_searches')
-    .select('id, firm_id, client_id, realtor_id')
+    .select('id, firm_id, client_id, realtor_id, kind, transaction_type, property_class')
     .eq('id', (house as any).search_id)
     .maybeSingle();
   if (!search || (search as any).client_id !== me.user_id)
     return { ok: false as const, error: 'Not your house.' };
+  const noun = dealTerms(search as any).property;
+  const nextPhase = phaseLabelFor('awaiting_offer', search as any);
 
   // The client PROPOSES the home; the realtor confirms it (which then agrees
   // it + advances the deal to awaiting_offer). We record a pending proposal.
@@ -178,26 +181,26 @@ export async function markAgreedHouseAction(
     const siteUrl =
       process.env.SITE_URL || 'https://realtorportal.parallelstudios.co';
     const dealUrl = siteUrl + '/dashboard/deals/' + (search as any).id;
-    const addr = (house as any).address || 'a home';
+    const addr = (house as any).address || 'a ' + noun;
     const clientName = me.full_name || 'Your client';
     if ((realtor as any)?.email || (realtor as any)?.phone) {
       await notify({
         email: (realtor as any)?.email || null,
         phone: (realtor as any)?.phone || null,
-        subject: 'Action needed: ' + clientName + ' picked a home - ' + addr,
+        subject: 'Action needed: ' + clientName + ' picked a ' + noun + ' - ' + addr,
         text:
           clientName +
-          ' said this is the home they want:\n\n' +
+          ` said this is the ${noun} they want:\n\n` +
           addr +
-          '\n\nConfirm it on the deal to lock it in and move to Awaiting offer:\n' +
+          `\n\nConfirm it on the deal to lock it in and move to ${nextPhase}:\n` +
           dealUrl,
         html: `<p><strong>${escapeHtml(
           clientName
-        )}</strong> said this is the home they want:</p><p><strong>${escapeHtml(
+        )}</strong> said this is the ${noun} they want:</p><p><strong>${escapeHtml(
           addr
-        )}</strong></p><p>Confirm it on the deal to lock it in and move to <em>Awaiting offer</em>:</p><p><a href="${dealUrl}">Open the deal &rarr;</a></p>`,
+        )}</strong></p><p>Confirm it on the deal to lock it in and move to <em>${escapeHtml(nextPhase)}</em>:</p><p><a href="${dealUrl}">Open the deal &rarr;</a></p>`,
         sms_text:
-          clientName + ' picked a home: ' + addr + '. Confirm it: ' + dealUrl,
+          clientName + ' picked a ' + noun + ': ' + addr + '. Confirm it: ' + dealUrl,
       });
     }
   } catch (e: any) {

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getMe } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { formatDateOnly, formatDateOnlyLong } from '@/lib/dates';
-import { phaseLabelFor } from '@/lib/dealKind';
+import { dealType, phaseLabelFor, sideLabelFor } from '@/lib/dealKind';
 import { Avatar, Stat } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
@@ -68,7 +68,7 @@ export default async function AttorneyDashboardPage() {
     service
       .from('client_searches')
       .select(
-        `id, name, phase, kind, agreed_price, closing_amount, earnest_money,
+        `id, name, phase, kind, transaction_type, property_class, agreed_price, closing_amount, earnest_money,
          contract_url, docusign_envelope_url, attorney_name, attorney_phone,
          closing_date, updated_at, offer_house_id, house_agreed_at,
          firm:firms ( id, name, logo_url, brand_color ),
@@ -81,7 +81,7 @@ export default async function AttorneyDashboardPage() {
       .select(
         `id, search_id, represents, can_view_financials, can_view_documents,
          search:client_searches (
-           id, name, phase, kind, agreed_price, closing_amount, contract_url,
+           id, name, phase, kind, transaction_type, property_class, agreed_price, closing_amount, contract_url,
            docusign_envelope_url, closing_date, updated_at,
            offer_house_id, house_agreed_at,
            firm:firms ( id, name, logo_url, brand_color ),
@@ -284,7 +284,7 @@ export default async function AttorneyDashboardPage() {
                         <span className="truncate text-sm font-medium text-ink-900">
                           {d.client?.full_name || d.client?.email || 'Client'}
                         </span>
-                        <SideBadge side={side} />
+                        <SideBadge side={side} deal={d} />
                       </div>
                       <div className="mt-0.5 truncate text-xs text-ink-500">
                         {address ? (
@@ -300,7 +300,7 @@ export default async function AttorneyDashboardPage() {
 
                     {/* Phase chip */}
                     <span className="shrink-0 rounded-full bg-ink-100 px-2.5 py-0.5 text-xs font-medium text-ink-700">
-                      {phaseLabelFor(d.phase, (d as any).kind)}
+                      {phaseLabelFor(d.phase, d)}
                     </span>
 
                     {/* Needs-signature flag */}
@@ -313,6 +313,7 @@ export default async function AttorneyDashboardPage() {
                     {/* Next key date: closing wins, else soonest deadline */}
                     <NextDate
                       closingDate={d.closing_date}
+                      closingLabel={dealType(d).lease ? 'Lease signing' : 'Closing'}
                       nextDate={nextDate}
                     />
                   </Link>
@@ -330,19 +331,22 @@ function StatCard({ label, value }: { label: string; value: number }) {
   return <Stat label={label} value={value} />;
 }
 
-function SideBadge({ side }: { side: 'buyer' | 'seller' }) {
+function SideBadge({ side, deal }: { side: 'buyer' | 'seller'; deal?: any }) {
+  // "Buyer" / "Seller", or "Tenant" / "Landlord" on a lease.
   return (
     <span className="shrink-0 rounded-md border border-ink-200 px-1.5 py-0.5 text-[11px] font-medium text-ink-500 capitalize">
-      {side}
+      {sideLabelFor(side, deal ?? null).replace(/ side$/, '')}
     </span>
   );
 }
 
 function NextDate({
   closingDate,
+  closingLabel = 'Closing',
   nextDate,
 }: {
   closingDate: string | null;
+  closingLabel?: string;
   nextDate: { label: string; date: string } | null;
 }) {
   // Prefer the closing date when it's in the future; otherwise show the
@@ -355,7 +359,7 @@ function NextDate({
     return (
       <div className="shrink-0 text-right">
         <div className="text-xs font-medium text-ink-500">
-          Closing
+          {closingLabel}
         </div>
         <div className="text-xs font-semibold text-ink-900">
           {formatDateOnly(closingDate)}

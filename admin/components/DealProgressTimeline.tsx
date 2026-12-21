@@ -1,6 +1,12 @@
 'use client';
 
-import { phaseLabelFor, phaseMessageFor, nextStepHintFor } from '@/lib/dealKind';
+import {
+  dealType,
+  phaseLabelFor,
+  phaseMessageFor,
+  nextStepHintFor,
+  type DealFlavor,
+} from '@/lib/dealKind';
 
 /**
  * Client-facing deal progress timeline.
@@ -109,6 +115,7 @@ export function DealProgressTimeline({
   phase,
   subphase,
   kind,
+  flavor,
   brandColor,
   phaseLabels,
   phaseMessages,
@@ -120,6 +127,8 @@ export function DealProgressTimeline({
   subphase?: string | null;
   /** 'seller' relabels the lifecycle as a listing (Active, Offer received, Sold…). */
   kind?: 'buyer' | 'seller' | 'both' | null;
+  /** The deal (kind + transaction_type + property_class); wins over `kind`. */
+  flavor?: DealFlavor;
   /** Firm brand color (hex). Used only for the active/completed accent. */
   brandColor?: string | null;
   /** firms.phase_labels jsonb - keyed by phase id. */
@@ -131,6 +140,12 @@ export function DealProgressTimeline({
 }) {
   const accent = brandColor || '#0F172A';
   const currentIdx = DEAL_PHASES.findIndex((p) => p.id === phase);
+  const deal: DealFlavor = flavor ?? { kind: kind || 'buyer' };
+  // A firm's custom labels and messages were written for residential sales.
+  const standard = dealType(deal).standard;
+  const labels = standard ? phaseLabels : undefined;
+  const messages = standard ? phaseMessages : undefined;
+  const isSellerSide = dealType(deal).side === 'seller';
 
   return (
     <section className="rounded-2xl border border-ink-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
@@ -145,9 +160,7 @@ export function DealProgressTimeline({
           // ("Home search"/"Preparing offer" for buyers, "Active · Listed"…
           // for sellers) rather than the raw enum default.
           const label =
-            phaseLabels && phaseLabels[p.id]
-              ? phaseLabels[p.id]
-              : phaseLabelFor(p.id, (kind as any) || 'buyer');
+            labels && labels[p.id] ? labels[p.id] : phaseLabelFor(p.id, deal);
 
           return (
             <li key={p.id} className="relative flex gap-4">
@@ -209,14 +222,15 @@ export function DealProgressTimeline({
 
                 {isCurrent && (
                   <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-ink-600">
-                    {kind === 'seller' &&
-                    !(phaseMessages && phaseMessages[p.id])
-                      ? phaseMessageFor(p.id, 'seller')
-                      : resolveMessage(p.id, phaseMessages)}
+                    {messages && messages[p.id]
+                      ? resolveMessage(p.id, messages)
+                      : standard && !isSellerSide
+                        ? resolveMessage(p.id, undefined)
+                        : phaseMessageFor(p.id, deal)}
                   </p>
                 )}
 
-                {isCurrent && nextStepHintFor(p.id, kind) && (
+                {isCurrent && nextStepHintFor(p.id, deal) && (
                   <p
                     className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium"
                     style={{ color: accent }}
@@ -224,7 +238,7 @@ export function DealProgressTimeline({
                     <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
                       <path d="M6 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
-                    {nextStepHintFor(p.id, kind)}
+                    {nextStepHintFor(p.id, deal)}
                   </p>
                 )}
               </div>

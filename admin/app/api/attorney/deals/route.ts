@@ -5,6 +5,7 @@ import { isFirmPlanActive } from '@/lib/planGate';
 import { defaultPartyPermissions } from '@/lib/partyPermissions';
 import { notify } from '@/lib/notify';
 import { escapeHtml } from '@/lib/email';
+import { normalizeDealType, roleLabelFor } from '@/lib/dealKind';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,10 @@ export const dynamic = 'force-dynamic';
  * Body:
  *   {
  *     name: string,
- *     kind: 'buyer' | 'seller',
+ *     kind: 'buyer' | 'seller',          // tenant | landlord on a lease
+ *     transaction_type?: 'sale' | 'lease',
+ *     property_class?: 'residential' | 'commercial',
+ *     property_type?: string,
  *     phase?: 'searching' | 'under_contract' | 'closing',
  *     address?: string,
  *     realtor?:   { name?: string, email?: string },
@@ -39,6 +43,7 @@ const INVITABLE = new Set([
   'lender',
   'inspector',
   'title_agent',
+  'property_manager',
   'other',
 ]);
 
@@ -89,6 +94,13 @@ export async function POST(req: Request) {
         { ok: false, error: 'Invalid starting phase.' },
         { status: 400 }
       );
+    // Older app builds send only `kind`; they get a residential sale.
+    const dealType = normalizeDealType({
+      kind,
+      transaction_type: body.transaction_type,
+      property_class: body.property_class,
+      property_type: body.property_type,
+    });
 
     // Normalize parties: referring realtor, the principal, extras.
     type P = { role: string; name: string; email: string };
@@ -99,7 +111,7 @@ export async function POST(req: Request) {
       if (!pname && !email) return null;
       if (!INVITABLE.has(role)) return `"${role}" is not an invitable role.`;
       if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-        return `A valid email is required for the ${role.replace('_', ' ')}.`;
+        return `A valid email is required for the ${roleLabelFor(role, dealType).toLowerCase()}.`;
       if (!parties.some((p) => p.email === email))
         parties.push({ role, name: pname, email });
       return null;
@@ -134,7 +146,7 @@ export async function POST(req: Request) {
       .insert({
         firm_id: me.firm_id,
         name,
-        kind,
+        ...dealType,
         phase,
         orchestrated_by: 'attorney',
         created_by: me.user_id,
@@ -153,7 +165,12 @@ export async function POST(req: Request) {
     if (address) {
       await service
         .from('houses')
-        .insert({ firm_id: me.firm_id, search_id: dealId, address });
+        .insert({
+          firm_id: me.firm_id,
+          search_id: dealId,
+          address,
+          property_type: dealType.property_type,
+        });
     }
 
     // The attorney themself, full visibility — also how the dashboards find it.
@@ -228,7 +245,7 @@ export async function POST(req: Request) {
         if (inviteRow) inviteUrl = siteUrl + '/invite/' + (inviteRow as any).token;
       } catch {}
 
-      const rolePretty = p.role.replace(/_/g, ' ');
+      const rolePretty = roleLabelFor(p.role, dealType).toLowerCase();
       try {
         await notify({
           email: p.email,

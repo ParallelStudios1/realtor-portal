@@ -3,7 +3,15 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/Toast';
-import { LISTING_STATUSES } from '@/lib/dealKind';
+import {
+  RENT_BASES,
+  dealType,
+  defaultRentBasis,
+  listingStatusLabel,
+  listingStatusesFor,
+  normalizeListingStatus,
+  type DealFlavor,
+} from '@/lib/dealKind';
 import {
   updateSellerListingAction,
   removeSellerListingAction,
@@ -19,6 +27,8 @@ type House = {
   photo_url: string | null;
   notes: string | null;
   listing_status: string | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
 };
 
 /**
@@ -28,11 +38,16 @@ type House = {
 export function SellerListingControls({
   house,
   brandColor,
+  flavor = null,
 }: {
   house: House;
   brandColor?: string | null;
+  /** The deal: a landlord edits an asking rent instead of a price. */
+  flavor?: DealFlavor;
 }) {
   const accent = brandColor || '#0F172A';
+  const t = dealType(flavor);
+  const statuses = listingStatusesFor(flavor);
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -54,7 +69,10 @@ export function SellerListingControls({
   );
   const [photo, setPhoto] = useState(house.photo_url || '');
   const [notes, setNotes] = useState(house.notes || '');
-  const [status, setStatus] = useState(house.listing_status || 'coming_soon');
+  const [status, setStatus] = useState(
+    normalizeListingStatus(house.listing_status, flavor) || 'coming_soon'
+  );
+  const [rent, setRent] = useState(house.lease_rate != null ? String(house.lease_rate) : '');
 
   const save = () => {
     if (!address.trim()) {
@@ -64,7 +82,8 @@ export function SellerListingControls({
     const fd = new FormData();
     fd.set('house_id', house.id);
     fd.set('address', address.trim());
-    fd.set('list_price', price);
+    if (t.lease) fd.set('lease_rate', rent);
+    else fd.set('list_price', price);
     fd.set('photo_url', photo.trim());
     fd.set('bedrooms', beds);
     fd.set('bathrooms', baths);
@@ -162,28 +181,47 @@ export function SellerListingControls({
         <span className="label">Address</span>
         <input className="input mt-1" value={address} onChange={(e) => setAddress(e.target.value)} />
       </label>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={'grid grid-cols-2 gap-2 ' + (t.commercial ? '' : 'sm:grid-cols-4')}>
+        {t.lease ? (
+          <label className="block text-sm">
+            <span className="label">
+              Asking rent{' '}
+              <span className="font-normal text-ink-400">
+                {RENT_BASES.find((b) => b.id === (house.lease_rate_basis || defaultRentBasis(flavor)))?.short}
+              </span>
+            </span>
+            <input type="number" step="0.01" className="input mt-1" value={rent} onChange={(e) => setRent(e.target.value)} />
+          </label>
+        ) : (
+          <label className="block text-sm">
+            <span className="label">List price</span>
+            <input type="number" className="input mt-1" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </label>
+        )}
+        {!t.commercial && (
+          <>
+            <label className="block text-sm">
+              <span className="label">Beds</span>
+              <input type="number" className="input mt-1" value={beds} onChange={(e) => setBeds(e.target.value)} />
+            </label>
+            <label className="block text-sm">
+              <span className="label">Baths</span>
+              <input type="number" className="input mt-1" value={baths} onChange={(e) => setBaths(e.target.value)} />
+            </label>
+          </>
+        )}
         <label className="block text-sm">
-          <span className="label">List price</span>
-          <input type="number" className="input mt-1" value={price} onChange={(e) => setPrice(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="label">Beds</span>
-          <input type="number" className="input mt-1" value={beds} onChange={(e) => setBeds(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="label">Baths</span>
-          <input type="number" className="input mt-1" value={baths} onChange={(e) => setBaths(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="label">Sq ft</span>
+          <span className="label">{t.commercial ? 'Size (SF)' : 'Sq ft'}</span>
           <input type="number" className="input mt-1" value={sqft} onChange={(e) => setSqft(e.target.value)} />
         </label>
       </div>
       <label className="block text-sm">
         <span className="label">Status</span>
         <select className="input mt-1" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {LISTING_STATUSES.map((s) => (
+          {!statuses.some((x) => x.id === status) && (
+            <option value={status}>{listingStatusLabel(status, flavor)}</option>
+          )}
+          {statuses.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>

@@ -27,12 +27,22 @@ export default async function ClientsListPage() {
 
   // Lookup each client's latest deal (one query).
   const ids = (clients || []).map((c: any) => c.id);
-  let dealMap: Record<string, { id: string; phase: string; kind: DealKind; updated_at: string }> = {};
+  let dealMap: Record<
+    string,
+    {
+      id: string;
+      phase: string;
+      kind: DealKind;
+      transaction_type: string | null;
+      property_class: string | null;
+      updated_at: string;
+    }
+  > = {};
   let countMap: Record<string, number> = {};
   if (ids.length > 0) {
     const { data: rows } = await supabase
       .from('client_searches')
-      .select('id, client_id, phase, kind, updated_at')
+      .select('id, client_id, phase, kind, transaction_type, property_class, updated_at')
       .eq('firm_id', me.firm_id!)
       .in('client_id', ids)
       .order('updated_at', { ascending: false });
@@ -43,6 +53,8 @@ export default async function ClientsListPage() {
           id: (r as any).id,
           phase: (r as any).phase,
           kind: (r as any).kind,
+          transaction_type: (r as any).transaction_type ?? null,
+          property_class: (r as any).property_class ?? null,
           updated_at: (r as any).updated_at,
         };
       }
@@ -166,7 +178,7 @@ export default async function ClientsListPage() {
                     </div>
                     {latest ? (
                       <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-xs font-medium text-white">
-                        {phaseLabelFor(latest.phase, latest.kind)}
+                        {phaseLabelFor(latest.phase, latest)}
                       </span>
                     ) : (
                       <span className="shrink-0 rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-500">

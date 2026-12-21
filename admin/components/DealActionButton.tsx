@@ -17,10 +17,16 @@ export type DealAction =
   | 'participant'
   | 'mass_invite'
   | 'under_contract'
-  | 'new_deal';
+  | 'new_deal'
+  | 'deal_type';
 
 export function openDealAction(action: DealAction) {
   window.dispatchEvent(new CustomEvent('rp:deal-action', { detail: action }));
+}
+
+/** Opens the property editor for one house on the deal. */
+export function openEditHouse(houseId: string) {
+  window.dispatchEvent(new CustomEvent('rp:edit-house', { detail: houseId }));
 }
 
 export function DealActionButton({

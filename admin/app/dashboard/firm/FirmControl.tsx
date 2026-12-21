@@ -478,7 +478,8 @@ function PhaseLabelsCard({
             Phase labels
           </h2>
           <p className="mt-0.5 text-[11px] text-ink-400">
-            Customize what each phase is called for your firm.
+            Customize what each phase is called on your residential sales.
+            Commercial and lease deals keep their own phase names.
           </p>
         </div>
         <button

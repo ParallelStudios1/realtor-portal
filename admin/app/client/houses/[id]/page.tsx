@@ -6,7 +6,16 @@ import { HouseRatingClient } from './HouseRatingClient';
 import { ScheduleVisitClient } from './ScheduleVisitClient';
 import { AgreedHouseClient } from './AgreedHouseClient';
 import { SellerListingControls } from './SellerListingControls';
-import { listingStatusLabel } from '@/lib/dealKind';
+import {
+  RENT_BASES,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  leaseTypeLabel,
+  listingStatusLabel,
+  propertyFacts,
+} from '@/lib/dealKind';
 import { FmlsListingLine, FmlsDisclaimer } from '@/components/FmlsDisclaimer';
 
 export const dynamic = 'force-dynamic';
@@ -77,7 +86,7 @@ export default async function HouseDetailPage({
   const { data: agreementSearch } = await supabase
     .from('client_searches')
     .select(
-      'id, client_id, offer_house_id, house_agreed_at, house_proposed_house_id, kind'
+      'id, client_id, offer_house_id, house_agreed_at, house_proposed_house_id, kind, transaction_type, property_class, lease_rate_basis'
     )
     .eq('id', house.search_id)
     .maybeSingle();
@@ -86,6 +95,10 @@ export default async function HouseDetailPage({
   // On a SELLER deal this IS the client's own listing - the buyer actions
   // (request a tour, "this is the house I want", rate the tour) don't apply.
   const isSellerListing = (agreementSearch as any)?.kind === 'seller';
+  const flavor = (agreementSearch as any) ?? null;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const rentBasis = (house as any).lease_rate_basis || (agreementSearch as any)?.lease_rate_basis || defaultRentBasis(flavor);
   const agreedHouseId = (agreementSearch as any)?.offer_house_id as
     | string
     | null;
@@ -187,7 +200,7 @@ export default async function HouseDetailPage({
         >
           <path d="m15 18-6-6 6-6" />
         </svg>
-        Homes
+        {terms.Properties}
       </Link>
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-ink-200/80 bg-white">
@@ -209,15 +222,28 @@ export default async function HouseDetailPage({
         <div className="p-5">
           <h1 className="text-2xl font-semibold tracking-tight text-ink-900">{house.address}</h1>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-500">
-            {house.list_price && (
-              <span className="text-base font-semibold text-ink-900">
-                ${Number(house.list_price).toLocaleString()}
-              </span>
-            )}
-            {house.bedrooms && <span>{house.bedrooms} bedrooms</span>}
-            {house.bathrooms && <span>{house.bathrooms} bathrooms</span>}
-            {house.square_feet && (
-              <span>{Number(house.square_feet).toLocaleString()} sqft</span>
+            {t.lease
+              ? (house as any).lease_rate != null && (
+                  <span className="text-base font-semibold text-ink-900">
+                    {formatRent((house as any).lease_rate, rentBasis)}
+                    {(house as any).lease_type ? ' ' + leaseTypeLabel((house as any).lease_type, true) : ''}
+                  </span>
+                )
+              : house.list_price && (
+                  <span className="text-base font-semibold text-ink-900">
+                    ${Number(house.list_price).toLocaleString()}
+                  </span>
+                )}
+            {t.commercial ? (
+              propertyFacts(house as any, flavor, { price: false }).map((f, i) => <span key={i}>{f}</span>)
+            ) : (
+              <>
+                {house.bedrooms && <span>{house.bedrooms} bedrooms</span>}
+                {house.bathrooms && <span>{house.bathrooms} bathrooms</span>}
+                {house.square_feet && (
+                  <span>{Number(house.square_feet).toLocaleString()} sqft</span>
+                )}
+              </>
             )}
           </div>
           {(house as any).mls_number && (
@@ -276,13 +302,13 @@ export default async function HouseDetailPage({
                       color: agBrandColor || '#0F172A',
                     }}
                   >
-                    {listingStatusLabel((house as any).listing_status)}
+                    {listingStatusLabel((house as any).listing_status, flavor)}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-ink-600">
                   You and your agent can both update this - edit the details or
                   status below, or remove it. Your agent also manages showings
-                  and offers.
+                  and {terms.offers}.
                 </p>
               </div>
               <SellerListingControls
@@ -296,8 +322,11 @@ export default async function HouseDetailPage({
                   photo_url: house.photo_url,
                   notes: house.notes,
                   listing_status: (house as any).listing_status,
+                  lease_rate: (house as any).lease_rate ?? null,
+                  lease_rate_basis: (house as any).lease_rate_basis ?? null,
                 }}
                 brandColor={agBrandColor}
+                flavor={flavor}
               />
             </>
           ) : (
@@ -313,6 +342,8 @@ export default async function HouseDetailPage({
                   brandColor={agBrandColor}
                   state={agreementState}
                   agreedAddress={agreedAddress}
+                  noun={terms.property}
+                  rentUnit={t.lease ? RENT_BASES.find((b) => b.id === rentBasis)?.short || '' : null}
                 />
               )}
             </>

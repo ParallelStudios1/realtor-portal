@@ -1,5 +1,5 @@
 import { sendEmail, escapeHtml } from './email';
-import { phaseLabelFor } from './dealKind';
+import { dealType, phaseHeadlineFor, phaseLabelFor, roleLabelFor } from './dealKind';
 import { getSupabaseServiceRoleClient } from './supabaseServer';
 
 /**
@@ -23,6 +23,8 @@ type DealContext = {
   id: string;
   name: string | null;
   kind: string | null;
+  transaction_type: string | null;
+  property_class: string | null;
   firmName: string;
   firmContactEmail: string | null;
   dealLabel: string;
@@ -39,7 +41,7 @@ async function loadDealContext(searchId: string): Promise<DealContext | null> {
   const { data: deal } = await service
     .from('client_searches')
     .select(
-      `id, name, kind, attorney_email, attorney_name,
+      `id, name, kind, transaction_type, property_class, attorney_email, attorney_name,
        firm:firms ( name, contact_email ),
        client:users!client_searches_client_id_fkey ( id, full_name, email ),
        realtor:users!client_searches_realtor_id_fkey ( id, full_name, email )`
@@ -60,7 +62,14 @@ async function loadDealContext(searchId: string): Promise<DealContext | null> {
     const k = email.toLowerCase();
     if (!recipients.has(k)) recipients.set(k, { email: k, name: name || email, role });
   };
-  add(d.client?.email, d.client?.full_name, d.kind === 'seller' ? 'seller' : 'client');
+  // The principal client: "client" on a residential or commercial purchase
+  // (as always), otherwise their side of the table — seller, tenant, landlord.
+  const t = dealType(d);
+  add(
+    d.client?.email,
+    d.client?.full_name,
+    t.side === 'seller' ? 'seller' : t.lease ? 'buyer' : 'client'
+  );
   add(d.realtor?.email, d.realtor?.full_name, 'realtor');
   add(d.attorney_email, d.attorney_name, 'attorney');
 
@@ -109,6 +118,8 @@ async function loadDealContext(searchId: string): Promise<DealContext | null> {
     id: d.id,
     name: d.name ?? null,
     kind: d.kind ?? null,
+    transaction_type: d.transaction_type ?? null,
+    property_class: d.property_class ?? null,
     firmName: d.firm?.name || 'Realtor Portal',
     firmContactEmail: d.firm?.contact_email ?? null,
     dealLabel,
@@ -131,6 +142,12 @@ async function actorName(actorUserId: string | null | undefined): Promise<{ name
     name: (data as any)?.full_name || (data as any)?.email || null,
     email: ((data as any)?.email || '').toLowerCase() || null,
   };
+}
+
+/** "client", "tenant", "co-realtor"… for the email footnote. */
+function roleText(role: string, ctx: DealContext): string {
+  if (role === 'client') return 'client';
+  return roleLabelFor(role, ctx).toLowerCase();
 }
 
 function linkFor(ctx: DealContext, email: string, hash = ''): { url: string; label: string } {
@@ -180,14 +197,8 @@ export async function emailEveryoneOnPhaseChange(input: {
   if (!ctx || ctx.recipients.size === 0) return { sent: 0 };
   const actor = await actorName(input.actorUserId);
 
-  const phasePretty = phaseLabelFor(input.newPhase, (ctx.kind || undefined) as any);
-  const headline: Record<string, string> = {
-    offer_made: ctx.kind === 'seller' ? 'Offer received' : 'Offer submitted',
-    under_contract: 'Under contract',
-    closing: 'Entering closing',
-    closed: ctx.kind === 'seller' ? 'Sold' : 'Closed',
-  };
-  const heading = headline[input.newPhase] || `Now: ${phasePretty}`;
+  const phasePretty = phaseLabelFor(input.newPhase, ctx);
+  const heading = phaseHeadlineFor(input.newPhase, ctx);
   const subject = `${heading} · ${ctx.dealLabel}`;
   const who = actor.name ? escapeHtml(actor.name) : escapeHtml(ctx.firmName);
 
@@ -239,7 +250,7 @@ export async function emailEveryoneOnPhaseChange(input: {
         paragraphs: [`${who} moved <strong>${escapeHtml(ctx.dealLabel)}</strong> to <strong>${escapeHtml(phasePretty)}</strong>.`],
         extraHtml: msgHtml + datesHtml + contractHtml,
         cta,
-        footnote: `You're getting this because you're on this deal as ${r.role.replace(/_/g, ' ')}. Reply to reach the team running it.`,
+        footnote: `You're getting this because you're on this deal as ${roleText(r.role, ctx)}. Reply to reach the team running it.`,
       }),
     });
     if (res.ok) sent++;

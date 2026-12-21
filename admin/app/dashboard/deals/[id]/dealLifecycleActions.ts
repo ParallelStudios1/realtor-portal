@@ -29,6 +29,20 @@ const REASON_LABEL: Record<string, string> = {
   other: 'other',
 };
 
+// The same reasons, worded for a lease.
+const LEASE_REASON_LABEL: Record<string, string> = {
+  ...REASON_LABEL,
+  inspection: 'space or property issue',
+  financing: 'application or credit not approved',
+  buyer_withdrew: 'tenant withdrew',
+  seller_withdrew: 'landlord withdrew',
+};
+
+function reasonLabel(reason: string, deal: { transaction_type?: string | null }) {
+  const table = deal.transaction_type === 'lease' ? LEASE_REASON_LABEL : REASON_LABEL;
+  return table[reason] || reason;
+}
+
 /**
  * Revert ONE deal to its pre-contract state. Buyers go back to "searching"
  * (they keep all their houses/docs/parties); sellers go back to
@@ -38,15 +52,16 @@ const REASON_LABEL: Record<string, string> = {
  */
 async function resetOneDeal(
   service: Svc,
-  deal: { id: string; firm_id: string; kind: string | null },
+  deal: { id: string; firm_id: string; kind: string | null; transaction_type?: string | null },
   reason: string,
   actorId: string
 ) {
   const isSeller = deal.kind === 'seller';
   const newPhase = isSeller ? 'awaiting_offer' : 'searching';
+  const why = reasonLabel(reason, deal);
   const note = isSeller
-    ? `Back on market - last deal fell through (${REASON_LABEL[reason] || reason})`
-    : `Back to searching - deal fell through (${REASON_LABEL[reason] || reason})`;
+    ? `Back on market - last deal fell through (${why})`
+    : `Back to searching - deal fell through (${why})`;
 
   await service
     .from('client_searches')
@@ -85,7 +100,7 @@ async function resetOneDeal(
     search_id: deal.id,
     actor_id: actorId,
     action: 'deal_fell_through',
-    target: REASON_LABEL[reason] || reason,
+    target: why,
     metadata: { reason, reverted_to: newPhase },
   });
 }
@@ -113,7 +128,7 @@ export async function terminateDealAction(fd: FormData) {
   const service = getSupabaseServiceRoleClient();
   const { data: deal } = await service
     .from('client_searches')
-    .select('id, firm_id, kind')
+    .select('id, firm_id, kind, transaction_type')
     .eq('id', searchId)
     .maybeSingle();
   if (!deal) return { ok: false as const, error: 'Deal not found.' };
@@ -128,7 +143,7 @@ export async function terminateDealAction(fd: FormData) {
     };
   }
 
-  const d = deal as { id: string; firm_id: string; kind: string | null };
+  const d = deal as { id: string; firm_id: string; kind: string | null; transaction_type?: string | null };
 
   // Reset this deal.
   await resetOneDeal(service, d, safeReason, me.user_id);
@@ -157,13 +172,13 @@ export async function terminateDealAction(fd: FormData) {
     if (cid === d.id) continue;
     const { data: cp } = await service
       .from('client_searches')
-      .select('id, firm_id, kind')
+      .select('id, firm_id, kind, transaction_type')
       .eq('id', cid)
       .maybeSingle();
     if (cp) {
       await resetOneDeal(
         service,
-        cp as { id: string; firm_id: string; kind: string | null },
+        cp as { id: string; firm_id: string; kind: string | null; transaction_type?: string | null },
         safeReason,
         me.user_id
       );

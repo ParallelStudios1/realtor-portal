@@ -5,6 +5,7 @@ import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { notify } from '@/lib/notify';
 import { canUsePremiumForDeal } from '@/lib/planGate';
 import { escapeHtml } from '@/lib/email';
+import { roleLabelFor } from '@/lib/dealKind';
 import { defaultPartyPermissions } from '@/lib/partyPermissions';
 
 export const runtime = 'nodejs';
@@ -249,7 +250,7 @@ export async function POST(req: Request) {
     const service = getSupabaseServiceRoleClient();
     const { data: search } = await service
       .from('client_searches')
-      .select('id, firm_id, client_id, realtor_id, phase')
+      .select('id, firm_id, client_id, realtor_id, phase, kind, transaction_type, property_class')
       .eq('id', body.search_id)
       .maybeSingle();
     if (!search) {
@@ -533,7 +534,8 @@ export async function POST(req: Request) {
         // above, but on the magicLink/signup fallback paths we want the
         // mobile app to receive *something* it can copy to clipboard).
         inviteUrl = primaryUrl;
-        const rolePretty = body.role.replace(/_/g, ' ');
+        // "tenant" / "landlord" on a lease, "co-realtor", "title agent", …
+        const rolePretty = roleLabelFor(body.role, search as any).toLowerCase();
         const safeRealtor = escapeHtml(realtorName);
         const safeFirm = escapeHtml(firmName);
         const safeRole = escapeHtml(rolePretty);

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/Toast';
 import { terminateDealAction } from './dealLifecycleActions';
+import { dealTerms, dealType, type DealFlavor } from '@/lib/dealKind';
 
 const REASONS = [
   { id: 'inspection', label: 'Inspection failed' },
@@ -12,6 +13,16 @@ const REASONS = [
   { id: 'title', label: 'Title issue' },
   { id: 'buyer_withdrew', label: 'Buyer withdrew' },
   { id: 'seller_withdrew', label: 'Seller withdrew' },
+  { id: 'mutual', label: 'Mutual agreement' },
+  { id: 'other', label: 'Other' },
+];
+
+// The same reason ids, worded for a lease (no appraisal or title step).
+const LEASE_REASONS = [
+  { id: 'inspection', label: 'Space or property issue' },
+  { id: 'financing', label: 'Application or credit not approved' },
+  { id: 'buyer_withdrew', label: 'Tenant withdrew' },
+  { id: 'seller_withdrew', label: 'Landlord withdrew' },
   { id: 'mutual', label: 'Mutual agreement' },
   { id: 'other', label: 'Other' },
 ];
@@ -25,10 +36,17 @@ const REASONS = [
 export function TerminateDealControl({
   searchId,
   kind,
+  flavor,
 }: {
   searchId: string;
   kind: 'buyer' | 'seller' | 'both' | null;
+  /** The deal; defaults to a residential sale on the given side. */
+  flavor?: DealFlavor;
 }) {
+  const deal = flavor ?? { kind };
+  const lease = dealType(deal).lease;
+  const terms = dealTerms(deal);
+  const reasons = lease ? LEASE_REASONS : REASONS;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('inspection');
   const [pending, start] = useTransition();
@@ -53,7 +71,7 @@ export function TerminateDealControl({
         toast.show(
           isSeller
             ? 'Deal terminated - your listing is back on the market.'
-            : 'Deal terminated - back to searching.',
+            : `Deal terminated - back to the ${lease ? terms.property + ' search' : 'search'}.`,
           { variant: 'success' }
         );
         setOpen(false);
@@ -74,11 +92,11 @@ export function TerminateDealControl({
             If the deal falls through
           </div>
           <p className="mt-1 text-sm text-ink-500">
-            Reverts this deal to before it went under contract -{' '}
+            Reverts this deal to before {lease ? 'terms were agreed' : 'it went under contract'} -{' '}
             {isSeller
               ? 'your listing goes back on the market'
               : 'back to searching'}
-            . Everyone keeps their houses, documents, and parties. No need to
+            . Everyone keeps their {terms.properties}, documents, and parties. No need to
             start a new deal.
           </p>
         </div>
@@ -102,7 +120,7 @@ export function TerminateDealControl({
               onChange={(e) => setReason(e.target.value)}
               className="input mt-1"
             >
-              {REASONS.map((r) => (
+              {reasons.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.label}
                 </option>
