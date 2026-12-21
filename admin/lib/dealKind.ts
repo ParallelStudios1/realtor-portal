@@ -923,6 +923,50 @@ export function propertyFacts(
   return out.filter(Boolean) as string[];
 }
 
+/**
+ * The full fact sheet for a commercial property (label / value rows) - the
+ * detail view's companion to the short propertyFacts line. Only facts that
+ * are filled in; an empty list on a residential deal.
+ */
+export function commercialDetailRows(
+  h: HouseFacts & {
+    zoning?: string | null;
+    opex_psf?: number | string | null;
+    parking_spaces?: number | null;
+    year_built?: number | null;
+    lot_acres?: number | string | null;
+  },
+  f: DealFlavor
+): { label: string; value: string }[] {
+  const t = dealType(f);
+  if (!t.commercial) return [];
+  const has = (v: unknown) => v !== null && v !== undefined && v !== '';
+  const num = (v: unknown) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const rows: { label: string; value: string }[] = [];
+  const add = (label: string, ok: boolean, value: () => string) => {
+    if (ok) rows.push({ label, value: value() });
+  };
+  add('Property type', has(h.property_type), () => propertyTypeLabel(h.property_type));
+  add(t.lease ? 'Space' : 'Building size', has(h.square_feet), () => num(h.square_feet) + ' SF');
+  add('Units', has(h.units), () => num(h.units));
+  add('Building class', has(h.building_class), () => 'Class ' + String(h.building_class).replace(/^class\s*/i, ''));
+  add('Year built', has(h.year_built), () => String(h.year_built));
+  add('Lot', has(h.lot_acres), () => num(h.lot_acres) + ' acres');
+  add('Zoning', has(h.zoning), () => String(h.zoning));
+  if (!t.lease) {
+    add('NOI', has(h.noi), () => (moneyOrNull(h.noi) || '') + '/yr');
+    add('Cap rate', has(h.cap_rate), () => num(h.cap_rate) + '%');
+    add('Occupancy', has(h.occupancy_pct), () => num(h.occupancy_pct) + '%');
+  } else {
+    add('Lease type', has(h.lease_type), () => leaseTypeLabel(h.lease_type));
+    add('OpEx / CAM', has(h.opex_psf), () => '$' + num(h.opex_psf) + '/SF/yr');
+  }
+  add('Parking', has(h.parking_spaces), () => num(h.parking_spaces) + ' spaces');
+  add('Clear height', has(h.clear_height_ft), () => num(h.clear_height_ft) + ' ft');
+  add('Loading docks', has(h.loading_docks), () => num(h.loading_docks));
+  return rows;
+}
+
 /** Headline number for a deal in lists: agreed price, or agreed rent on a lease. */
 export function dealValueLabel(d: DealTypeLike & {
   agreed_price?: number | string | null;
@@ -1279,4 +1323,58 @@ export const OFFER_STATUSES = [
 
 export function offerStatusLabel(s: string | null | undefined): string {
   return OFFER_STATUSES.find((x) => x.id === s)?.label || 'Received';
+}
+
+/**
+ * Which property fields make sense for this kind of deal (and commercial
+ * property type): beds and baths on a home, rent on a lease, NOI and cap
+ * rate on an investment sale, clear height on a warehouse... One plan for
+ * the web form and the phone form.
+ */
+export function houseFieldPlan(f: DealFlavor, propertyType: string | null | undefined) {
+  const t = dealType(f);
+  const pt = propertyType || '';
+  const c = t.commercial;
+  return {
+    beds: !c,
+    listPrice: !t.lease,
+    rent: t.lease,
+    leaseType: t.lease && c,
+    opex: t.lease && c,
+    units: c && ['multifamily', 'mixed_use', 'hospitality', 'self_storage'].includes(pt),
+    buildingClass: c && ['office', 'medical', 'retail', 'mixed_use'].includes(pt),
+    zoning: c && (!pt || ['land', 'industrial', 'flex', 'mixed_use', 'retail', 'special_purpose', 'other'].includes(pt)),
+    industrial: c && ['industrial', 'flex'].includes(pt),
+    parking: c && ['office', 'retail', 'medical', 'mixed_use', 'hospitality', 'flex'].includes(pt),
+    income: c && !t.lease && pt !== 'land',
+    yearLot: c,
+    sqftLabel: c ? (t.lease ? 'Space (SF)' : 'Building size (SF)') : 'Sq ft',
+  };
+}
+
+/**
+ * The client's "Homes" tab, named for their deals: Homes, Properties,
+ * Rentals or Spaces. Mixed kinds of deals read "Properties"; no deal yet
+ * keeps "Homes".
+ */
+export function propertiesNavLabel(deals: DealFlavor[] | null | undefined): string {
+  const labels = Array.from(new Set((deals || []).map((d) => dealTerms(d).Properties)));
+  if (labels.length === 0) return 'Homes';
+  return labels.length === 1 ? labels[0] : 'Properties';
+}
+
+/** Where a deal can start when it arrives mid-stream (attorney intake). */
+export function startingStagesFor(f: DealFlavor): { value: 'searching' | 'under_contract' | 'closing'; label: string }[] {
+  const t = dealType(f);
+  const later =
+    t.key === 'res_lease'
+      ? ['Already approved', 'Already at lease signing']
+      : t.key === 'com_lease'
+        ? ['LOI already signed', 'Already at lease signing']
+        : ['Already under contract', 'Already closing'];
+  return [
+    { value: 'searching', label: `${phaseLabelFor('searching', f)} (default)` },
+    { value: 'under_contract', label: later[0] },
+    { value: 'closing', label: later[1] },
+  ];
 }

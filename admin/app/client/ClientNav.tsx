@@ -10,9 +10,17 @@ type Props = {
   email: string | null;
   /** Firm brand color — used for the active tab. */
   accentColor: string;
+  /** The properties tab, named for the client's deals (Homes, Rentals, Spaces…). */
+  propertiesLabel?: string;
   // Server action passed down from layout
   logoutAction: () => Promise<void> | void;
 };
+
+function itemsFor(propertiesLabel?: string) {
+  return propertiesLabel
+    ? ITEMS.map((it) => (it.href === '/client/houses' ? { ...it, label: propertiesLabel } : it))
+    : ITEMS;
+}
 
 const ITEMS = [
   { href: '/client', label: 'Home', icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
@@ -26,7 +34,7 @@ const ITEMS = [
  * Client portal navigation. Desktop: a clean top bar with the firm's logo and
  * tabs. Phones: the same tabs as a bottom bar, like the mobile app.
  */
-export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, logoutAction }: Props) {
+export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, propertiesLabel, logoutAction }: Props) {
   const pathname = usePathname();
   const isActive = (href: string) =>
     href === '/client' ? pathname === '/client' : !!pathname?.startsWith(href);
@@ -53,7 +61,7 @@ export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, logo
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
-          {ITEMS.map((it) => {
+          {itemsFor(propertiesLabel).map((it) => {
             const active = isActive(it.href);
             return (
               <Link
@@ -92,7 +100,7 @@ export function ClientNav({ firmName, logoUrl, tagline, email, accentColor, logo
  * Phone tab bar. Rendered outside the sticky header: a backdrop-filter on an
  * ancestor would trap this fixed bar inside that ancestor's box.
  */
-export function ClientTabBar({ accentColor }: { accentColor: string }) {
+export function ClientTabBar({ accentColor, propertiesLabel }: { accentColor: string; propertiesLabel?: string }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
     href === '/client' ? pathname === '/client' : !!pathname?.startsWith(href);
@@ -103,7 +111,7 @@ export function ClientTabBar({ accentColor }: { accentColor: string }) {
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="mx-auto grid max-w-md grid-cols-5">
-          {ITEMS.map((it) => {
+          {itemsFor(propertiesLabel).map((it) => {
             const active = isActive(it.href);
             return (
               <Link

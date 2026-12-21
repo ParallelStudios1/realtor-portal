@@ -204,8 +204,8 @@ export default function RealtorHome() {
         <View style={s.actions}>
           {(userProfile as any)?.firm_type === 'law_firm' ? (
             /* Attorneys start deals the way files actually arrive: the
-               referring realtor is their client, who brings the buyer or
-               seller. */
+               referring realtor is their client, who brings the buyer,
+               seller, tenant or landlord. */
             <Action
               icon="briefcase-outline"
               label="Start a deal"
@@ -278,7 +278,7 @@ export default function RealtorHome() {
                       style={[s.tourAddress, { color: colors.text }]}
                       numberOfLines={1}
                     >
-                      {t.house?.address || 'House'}
+                      {t.house?.address || 'Property'}
                     </Text>
                   </View>
                   <Text

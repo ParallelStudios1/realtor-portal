@@ -13,8 +13,21 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useTheme } from '@/lib/theme';
-import { useHouses, useListingOffers } from '@/lib/queries';
-import { LISTING_STATUSES, listingStatusLabel } from '@/lib/dealKind';
+import { useHouses, useListingOffers, useSearch } from '@/lib/queries';
+import {
+  RENT_BASES,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  formatTerm,
+  listingStatusLabel,
+  listingStatusesFor,
+  normalizeListingStatus,
+  phaseLabelFor,
+  propertyFacts,
+  type DealFlavor,
+} from '@/lib/dealKind';
 import {
   OFFER_STATUSES,
   offerStatusLabel,
@@ -27,11 +40,12 @@ import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
 
 /**
- * Seller-deal listing management - mobile mirror of the web
- * SellerListingPanel: edit listing status / list price / MLS number, log
- * offers received, and update or delete them. Phase auto-advance
- * (active → Awaiting offer, offer → Offer received, accepted → Under
- * contract, sold → Closed) happens in the database automatically.
+ * Seller / landlord listing management - mobile mirror of the web
+ * SellerListingPanel: edit listing status / list price (asking rent on a
+ * lease) / MLS number, log offers, LOIs, proposals or rental applications,
+ * and update or delete them. Phase auto-advance (active → awaiting offer,
+ * offer → offer received, accepted → under contract, sold / leased →
+ * closed) happens in the database automatically.
  */
 
 function money(n: number | null | undefined) {
@@ -46,7 +60,27 @@ const OFFER_TONE: Record<string, string> = {
   withdrawn: '#9CA3AF',
 };
 
-const FINANCING = ['cash', 'conventional', 'fha', 'va', 'other'];
+const FINANCING_RES = ['cash', 'conventional', 'fha', 'va', 'other'];
+const FINANCING_COM = ['cash', 'conventional', 'sba', 'seller_financing', '1031_exchange', 'other'];
+
+function financingLabel(f: string, commercial: boolean): string {
+  switch (f) {
+    case 'fha':
+      return 'FHA';
+    case 'va':
+      return 'VA';
+    case 'sba':
+      return 'SBA';
+    case 'conventional':
+      return commercial ? 'Bank loan' : 'Conventional';
+    case 'seller_financing':
+      return 'Seller financing';
+    case '1031_exchange':
+      return '1031 exchange';
+    default:
+      return f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, ' ');
+  }
+}
 
 export default function ListingScreen() {
   const { id: searchId } = useLocalSearchParams<{ id: string }>();
@@ -54,6 +88,14 @@ export default function ListingScreen() {
   const toast = useToast();
 
   const { data: houses, isLoading, refetch: refetchHouses } = useHouses(searchId);
+  const { data: dealRow } = useSearch(searchId);
+  const flavor: DealFlavor = (dealRow as any) ?? null;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const statuses = listingStatusesFor(flavor);
+  const offerNoun = terms.offer === 'LOI' ? 'LOI' : terms.offer;
+  const offerAmount = (o: any) =>
+    t.lease ? formatRent(o.amount, o.rate_basis || defaultRentBasis(flavor)) || '-' : money(o.amount);
   const { data: offers, refetch: refetchOffers } = useListingOffers(searchId);
   const updateListing = useUpdateListing();
   const addOffer = useAddOffer();
@@ -73,6 +115,12 @@ export default function ListingScreen() {
   const [buyer, setBuyer] = useState('');
   const [agent, setAgent] = useState('');
   const [financing, setFinancing] = useState('conventional');
+  const [basis, setBasis] = useState<string | null>(null);
+  const [term, setTerm] = useState('');
+  const effectiveBasis =
+    basis ||
+    (houses ?? []).find((h: any) => h.id === (offerHouseId || (houses ?? [])[0]?.id))?.lease_rate_basis ||
+    defaultRentBasis(flavor);
 
   const patchListing = async (
     houseId: string,
@@ -94,7 +142,7 @@ export default function ListingScreen() {
   const submitOffer = async () => {
     if (!searchId) return;
     if (!amount || !Number(amount)) {
-      toast.show('Enter the offer amount.', { variant: 'error' });
+      toast.show(t.lease ? 'Enter the proposed rent.' : 'Enter the ' + offerNoun + ' amount.', { variant: 'error' });
       return;
     }
     try {
@@ -105,15 +153,18 @@ export default function ListingScreen() {
         buyerAgent: agent.trim() || null,
         amount: Number(amount),
         earnestMoney: emd ? Number(emd) : null,
-        financing,
+        financing: t.lease ? null : financing,
+        rateBasis: t.lease ? effectiveBasis : null,
+        termMonths: t.lease && term ? Number(term) : null,
       });
       setAdding(false);
       setAmount('');
       setEmd('');
       setBuyer('');
       setAgent('');
+      setTerm('');
       await refetchOffers();
-      toast.show('Offer logged.', { variant: 'success' });
+      toast.show(terms.Offer + ' logged.', { variant: 'success' });
     } catch (e: any) {
       toast.show(humanError(e), { variant: 'error' });
     }
@@ -126,11 +177,11 @@ export default function ListingScreen() {
       await updateOfferStatus.mutateAsync({ searchId, offerId, status });
       await refetchOffers();
       if (status === 'accepted') {
-        toast.show('Offer accepted - deal moved to Under contract.', {
+        toast.show(terms.Offer + ' accepted - deal moved to ' + phaseLabelFor('under_contract', flavor) + '.', {
           variant: 'success',
         });
       } else {
-        toast.show('Offer marked ' + offerStatusLabel(status).toLowerCase() + '.', {
+        toast.show(terms.Offer + ' marked ' + offerStatusLabel(status).toLowerCase() + '.', {
           variant: 'success',
         });
       }
@@ -142,7 +193,7 @@ export default function ListingScreen() {
   };
 
   const removeOffer = (offerId: string) => {
-    Alert.alert('Delete this offer?', 'This removes it from the deal history.', [
+    Alert.alert('Delete this ' + offerNoun + '?', 'This removes it from the deal history.', [
       { text: 'Keep it', style: 'cancel' },
       {
         text: 'Delete',
@@ -170,7 +221,7 @@ export default function ListingScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.text} />
         </Pressable>
         <Text style={[s.headerTitle, { color: colors.text }]}>
-          Listing and offers
+          Listing and {terms.offers === 'LOIs' ? 'LOIs' : terms.offers}
         </Text>
         <View style={{ width: 24 }} />
       </View>
@@ -180,11 +231,14 @@ export default function ListingScreen() {
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
         ) : (houses ?? []).length === 0 ? (
           <Text style={{ color: colors.textSecondary, paddingTop: 24, textAlign: 'center' }}>
-            No listing yet. Add the property you're selling from the deal screen.
+            No listing yet. Add the {t.lease ? terms.property + " you're leasing" : "property you're selling"} from the deal screen.
           </Text>
         ) : (
           (houses ?? []).map((h: any) => {
-            const status = h.listing_status || 'active';
+            const status = normalizeListingStatus(h.listing_status, flavor) || 'active';
+            const asking = t.lease && h.lease_rate != null ? formatRent(h.lease_rate, h.lease_rate_basis || defaultRentBasis(flavor)) : null;
+            const facts = propertyFacts(h, flavor, { price: false }).slice(0, 3);
+            const hBasis = h.lease_rate_basis || defaultRentBasis(flavor);
             return (
               <View
                 key={h.id}
@@ -194,14 +248,21 @@ export default function ListingScreen() {
                   {h.address || 'Listing'}
                 </Text>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                  List {money(h.list_price)}
+                  {t.lease
+                    ? asking
+                      ? 'Asking ' + asking
+                      : 'No asking rent yet'
+                    : h.list_price != null
+                      ? 'List ' + money(h.list_price)
+                      : 'No list price yet'}
+                  {facts.length > 0 ? ' · ' + facts.join(' · ') : ''}
                   {h.mls_number ? ' · MLS ' + h.mls_number : ''}
                   {status === 'sold' && h.sold_price ? ' · Sold ' + money(h.sold_price) : ''}
                 </Text>
 
                 <Text style={[s.label, { color: colors.textSecondary }]}>STATUS</Text>
                 <View style={s.chipRow}>
-                  {LISTING_STATUSES.map((st) => {
+                  {statuses.map((st) => {
                     const active = status === st.id;
                     return (
                       <Pressable
@@ -235,16 +296,32 @@ export default function ListingScreen() {
 
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[s.label, { color: colors.textSecondary }]}>LIST PRICE</Text>
+                    <Text style={[s.label, { color: colors.textSecondary }]}>
+                      {t.lease ? 'ASKING RENT ' + (RENT_BASES.find((b) => b.id === hBasis)?.short || '') : 'LIST PRICE'}
+                    </Text>
                     <TextInput
-                      defaultValue={h.list_price != null ? String(h.list_price) : ''}
+                      defaultValue={
+                        t.lease
+                          ? h.lease_rate != null
+                            ? String(h.lease_rate)
+                            : ''
+                          : h.list_price != null
+                            ? String(h.list_price)
+                            : ''
+                      }
                       onChangeText={(v) => setPriceDrafts((d) => ({ ...d, [h.id]: v }))}
                       onBlur={() => {
                         const v = priceDrafts[h.id];
                         if (v === undefined) return;
-                        patchListing(h.id, { list_price: v ? Number(v) : null });
+                        const n = v.trim() ? Number(v.replace(/[^0-9.]/g, '')) : null;
+                        if (n !== null && !Number.isFinite(n)) {
+                          toast.show('Enter a number.', { variant: 'error' });
+                          return;
+                        }
+                        if (t.lease) patchListing(h.id, { lease_rate: n, lease_rate_basis: hBasis });
+                        else patchListing(h.id, { list_price: n });
                       }}
-                      keyboardType="number-pad"
+                      keyboardType={t.lease ? 'decimal-pad' : 'number-pad'}
                       placeholder="0"
                       placeholderTextColor={colors.textSecondary + '88'}
                       style={[s.input, { color: colors.text, borderColor: colors.border }]}
@@ -272,8 +349,9 @@ export default function ListingScreen() {
                   <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
                 )}
                 <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 8 }}>
-                  Status changes move the deal automatically - Active opens
-                  Awaiting offer, Sold closes the deal.
+                  Status changes move the deal automatically - {listingStatusLabel('active', flavor)} opens{' '}
+                  {phaseLabelFor('awaiting_offer', flavor)}, {listingStatusLabel(t.lease ? 'leased' : 'sold', flavor)} closes
+                  the deal.
                 </Text>
               </View>
             );
@@ -291,11 +369,11 @@ export default function ListingScreen() {
           }}
         >
           <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', letterSpacing: 0 }}>
-            OFFERS RECEIVED ({(offers ?? []).length})
+            {terms.Offers.toUpperCase()} RECEIVED ({(offers ?? []).length})
           </Text>
           <Pressable onPress={() => setAdding((v) => !v)} hitSlop={8}>
             <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>
-              {adding ? 'Cancel' : '+ Log an offer'}
+              {adding ? 'Cancel' : `+ Log ${terms.offer === 'application' || terms.offer === 'offer' ? 'an' : 'a'} ${offerNoun}`}
             </Text>
           </Pressable>
         </View>
@@ -329,7 +407,7 @@ export default function ListingScreen() {
                             color: active ? colors.primary : colors.text,
                           }}
                         >
-                          {h.address || 'Home'}
+                          {h.address || terms.Property}
                         </Text>
                       </Pressable>
                     );
@@ -339,18 +417,22 @@ export default function ListingScreen() {
             )}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.label, { color: colors.textSecondary }]}>OFFER AMOUNT</Text>
+                <Text style={[s.label, { color: colors.textSecondary }]}>
+                  {t.lease ? 'PROPOSED RENT' : t.commercial ? 'LOI PRICE' : 'OFFER AMOUNT'}
+                </Text>
                 <TextInput
                   value={amount}
                   onChangeText={setAmount}
-                  keyboardType="number-pad"
+                  keyboardType={t.lease ? 'decimal-pad' : 'number-pad'}
                   placeholder="0"
                   placeholderTextColor={colors.textSecondary + '88'}
                   style={[s.input, { color: colors.text, borderColor: colors.border }]}
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[s.label, { color: colors.textSecondary }]}>EARNEST MONEY</Text>
+                <Text style={[s.label, { color: colors.textSecondary }]}>
+                  {t.lease ? 'DEPOSIT OFFERED' : 'EARNEST MONEY'}
+                </Text>
                 <TextInput
                   value={emd}
                   onChangeText={setEmd}
@@ -361,58 +443,101 @@ export default function ListingScreen() {
                 />
               </View>
             </View>
+            {t.lease ? (
+              <>
+                <Text style={[s.label, { color: colors.textSecondary }]}>QUOTED</Text>
+                <View style={s.chipRow}>
+                  {RENT_BASES.map((b) => {
+                    const active = effectiveBasis === b.id;
+                    return (
+                      <Pressable
+                        key={b.id}
+                        onPress={() => setBasis(b.id)}
+                        style={[
+                          s.chip,
+                          {
+                            borderColor: active ? colors.primary : colors.border,
+                            backgroundColor: active ? colors.primary + '14' : 'transparent',
+                          },
+                        ]}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: active ? colors.primary : colors.text }}>
+                          {b.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={[s.label, { color: colors.textSecondary }]}>TERM (MONTHS)</Text>
+                <TextInput
+                  value={term}
+                  onChangeText={setTerm}
+                  keyboardType="number-pad"
+                  placeholder={t.commercial ? '60' : '12'}
+                  placeholderTextColor={colors.textSecondary + '88'}
+                  style={[s.input, { color: colors.text, borderColor: colors.border }]}
+                />
+              </>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.label, { color: colors.textSecondary }]}>BUYER NAME</Text>
+                <Text style={[s.label, { color: colors.textSecondary }]}>
+                  {t.lease ? (t.commercial ? 'TENANT (COMPANY)' : 'APPLICANT') : 'BUYER NAME'}
+                </Text>
                 <TextInput
                   value={buyer}
                   onChangeText={setBuyer}
-                  placeholder="Buyer"
+                  placeholder={t.lease ? (t.commercial ? 'Company' : 'Applicant') : 'Buyer'}
                   placeholderTextColor={colors.textSecondary + '88'}
                   style={[s.input, { color: colors.text, borderColor: colors.border }]}
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[s.label, { color: colors.textSecondary }]}>BUYER'S AGENT</Text>
+                <Text style={[s.label, { color: colors.textSecondary }]}>
+                  {(t.lease ? "TENANT'S " : "BUYER'S ") + (t.commercial ? 'BROKER' : 'AGENT')}
+                </Text>
                 <TextInput
                   value={agent}
                   onChangeText={setAgent}
-                  placeholder="Agent"
+                  placeholder={t.commercial ? 'Broker' : 'Agent'}
                   placeholderTextColor={colors.textSecondary + '88'}
                   style={[s.input, { color: colors.text, borderColor: colors.border }]}
                 />
               </View>
             </View>
-            <Text style={[s.label, { color: colors.textSecondary }]}>FINANCING</Text>
-            <View style={s.chipRow}>
-              {FINANCING.map((f) => {
-                const active = financing === f;
-                return (
-                  <Pressable
-                    key={f}
-                    onPress={() => setFinancing(f)}
-                    style={[
-                      s.chip,
-                      {
-                        borderColor: active ? colors.primary : colors.border,
-                        backgroundColor: active ? colors.primary + '14' : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '600',
-                        textTransform: 'capitalize',
-                        color: active ? colors.primary : colors.text,
-                      }}
-                    >
-                      {f === 'fha' ? 'FHA' : f === 'va' ? 'VA' : f}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {!t.lease ? (
+              <>
+                <Text style={[s.label, { color: colors.textSecondary }]}>FINANCING</Text>
+                <View style={s.chipRow}>
+                  {(t.commercial ? FINANCING_COM : FINANCING_RES).map((f) => {
+                    const active = financing === f;
+                    return (
+                      <Pressable
+                        key={f}
+                        onPress={() => setFinancing(f)}
+                        style={[
+                          s.chip,
+                          {
+                            borderColor: active ? colors.primary : colors.border,
+                            backgroundColor: active ? colors.primary + '14' : 'transparent',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '600',
+                            color: active ? colors.primary : colors.text,
+                          }}
+                        >
+                          {financingLabel(f, t.commercial)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
             <Pressable
               onPress={submitOffer}
               disabled={addOffer.isPending || !amount}
@@ -428,7 +553,7 @@ export default function ListingScreen() {
               {addOffer.isPending ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={{ color: '#fff', fontWeight: '700' }}>Log offer</Text>
+                <Text style={{ color: '#fff', fontWeight: '700' }}>Log {offerNoun}</Text>
               )}
             </Pressable>
           </View>
@@ -436,8 +561,9 @@ export default function ListingScreen() {
 
         {(offers ?? []).length === 0 && !adding ? (
           <Text style={{ color: colors.textSecondary, fontSize: 13, fontStyle: 'italic' }}>
-            No offers logged yet. When a buyer's agent sends an offer, log it
-            here to compare and respond.
+            {t.lease
+              ? `No ${terms.offers} logged yet. When a ${t.commercial ? 'proposal' : 'rental application'} comes in, log it here to compare and respond.`
+              : `No ${terms.offers} logged yet. When a buyer's agent sends ${t.commercial ? 'an LOI' : 'an offer'}, log it here to compare and respond.`}
           </Text>
         ) : (
           (offers ?? []).map((o: any) => {
@@ -449,7 +575,7 @@ export default function ListingScreen() {
               >
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={{ color: colors.text, fontWeight: '700', fontSize: 15 }}>
-                    {money(o.amount)}
+                    {offerAmount(o)}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={[s.statusChip, { borderColor: tone }]}>
@@ -463,10 +589,11 @@ export default function ListingScreen() {
                   </View>
                 </View>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                  {o.buyer_name || 'Buyer'}
+                  {o.buyer_name || terms.otherRole}
                   {o.buyer_agent ? ' · agent ' + o.buyer_agent : ''}
-                  {o.financing ? ' · ' + o.financing : ''}
-                  {o.earnest_money != null ? ' · EMD ' + money(o.earnest_money) : ''}
+                  {t.lease && o.term_months ? ' · ' + formatTerm(o.term_months) : ''}
+                  {!t.lease && o.financing ? ' · ' + financingLabel(o.financing, t.commercial) : ''}
+                  {o.earnest_money != null ? (t.lease ? ' · Deposit ' : ' · EMD ') + money(o.earnest_money) : ''}
                 </Text>
 
                 {busyOffer === o.id ? (

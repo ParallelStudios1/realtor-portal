@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/lib/theme';
-import { DEAL_PHASES, phaseLabelFor, type DealKind } from '@/lib/dealKind';
+import { DEAL_PHASES, phaseLabelFor, type DealFlavor } from '@/lib/dealKind';
 
 /**
  * The phone's building blocks, matching the web app: one card, one section
@@ -199,11 +199,12 @@ export function Row({
 /** Deal progress as one segmented bar, with the current step named. */
 export function PhaseTrack({
   phase,
-  kind,
+  flavor,
   accent,
 }: {
   phase: string | null | undefined;
-  kind?: DealKind | string | null;
+  /** The deal row (kind + transaction_type + property_class). */
+  flavor: DealFlavor;
   accent?: string;
 }) {
   const { colors } = useTheme();
@@ -212,7 +213,7 @@ export function PhaseTrack({
   return (
     <View>
       <View style={s.trackHead}>
-        <Text style={[s.trackLabel, { color: colors.text }]}>{phaseLabelFor(phase as any, (kind as any) ?? null)}</Text>
+        <Text style={[s.trackLabel, { color: colors.text }]}>{phaseLabelFor(phase as any, flavor)}</Text>
         <Text style={[s.trackStep, { color: colors.textSecondary }]}>
           Step {idx + 1} of {DEAL_PHASES.length}
         </Text>

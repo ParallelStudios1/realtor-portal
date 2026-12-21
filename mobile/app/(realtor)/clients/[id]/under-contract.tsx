@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,33 +11,24 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useTheme } from '@/lib/theme';
-import { supabase } from '@/lib/supabase';
+import { router, useLocalSearchParams, Tabs } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useHouses } from '@/lib/queries';
+import { useTheme } from '@/lib/theme';
+import { useSearch, useHouses } from '@/lib/queries';
+import { apiFetch } from '@/lib/api';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
+import { contractStepFor, dealTerms, dealType, propertyFacts } from '@/lib/dealKind';
 
 /**
- * Mobile "Mark under contract + who's selling" screen - parity with the web
- * goUnderContractAction convergence flow.
- *
- * The realtor:
- *   1. Picks which house the buyer is going under contract on.
- *   2. Optionally captures the SELLING side - the seller and the listing agent
- *      (name / email / firm).
- *
- * On submit we POST to /api/participants/add with `house_id` + `seller_capture`.
- * The backend marks the chosen house under contract, flips the deal phase,
- * stamps the seller_* fields, adds the listing agent as a HOUSE-SCOPED seller
- * participant (so they only ever see that one property), and - when the listing
- * agent is an in-app user running this address as a seller deal - links the two
- * sides via houses.listing_search_id. Same single backend the web uses.
- *
- * Styling mirrors the existing mobile screens (add-house / add-party): themed
- * colors, flat cards, no gradients.
+ * The contract step — "Go under contract" on a sale, "Mark approved" or
+ * "Mark LOI signed" on a lease — the phone twin of the web dialog. One submit
+ * saves the key dates, the deposit and contract link, flips the phase, adds
+ * the other side's agent and owner to the chosen property only, posts the
+ * milestone, and emails everyone (POST /api/deals/[id]/under-contract, the
+ * same code the web runs).
  */
 export default function UnderContractScreen() {
   const { id: searchId } = useLocalSearchParams<{ id: string }>();
@@ -45,10 +36,23 @@ export default function UnderContractScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
 
+  const { data: search } = useSearch(searchId);
   const { data: houses, isLoading: housesLoading } = useHouses(searchId);
-
   const houseList = useMemo(() => (houses ?? []) as any[], [houses]);
+  const flavor: any = search ?? null;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const step = contractStepFor(flavor);
+  const isBuyerSide = t.side !== 'seller';
 
+  const [binding, setBinding] = useState<Date | null>(null);
+  const [depositDue, setDepositDue] = useState<Date | null>(null);
+  const [deposit, setDeposit] = useState('');
+  const [diligence, setDiligence] = useState<Date | null>(null);
+  const [start, setStart] = useState<Date | null>(null);
+  const [closing, setClosing] = useState<Date | null>(null);
+  const [contractUrl, setContractUrl] = useState('');
+  const [message, setMessage] = useState('');
   const [houseId, setHouseId] = useState<string | null>(null);
   const [sellerName, setSellerName] = useState('');
   const [sellerEmail, setSellerEmail] = useState('');
@@ -57,14 +61,25 @@ export default function UnderContractScreen() {
   const [agentFirm, setAgentFirm] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Default to the first house once they load.
-  const effectiveHouseId = houseId ?? houseList[0]?.id ?? null;
+  // Start from what the deal already knows: its deposit, its lease start,
+  // and (with one property) that property.
+  useEffect(() => {
+    if (!search) return;
+    const s: any = search;
+    const known = t.lease ? s.security_deposit : s.earnest_money;
+    if (known != null && !deposit) setDeposit(String(known));
+    if (s.lease_start && !start) setStart(new Date(String(s.lease_start).slice(0, 10) + 'T12:00:00'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [(search as any)?.id]);
+  useEffect(() => {
+    if (!houseId && houseList.length === 1) setHouseId(houseList[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [houseList.length]);
 
-  // The house record often already knows the selling side (typed earlier or
-  // auto-filled from FMLS). Prefill EMPTY fields when the house is chosen -
-  // the agent should never retype what the deal already knows.
-  React.useEffect(() => {
-    const h = houseList.find((x) => x.id === effectiveHouseId);
+  // The property often already knows the other side (typed earlier or filled
+  // from FMLS). Prefill EMPTY fields when one is chosen.
+  useEffect(() => {
+    const h = houseList.find((x) => x.id === houseId);
     if (!h) return;
     if (h.seller_name && !sellerName) setSellerName(h.seller_name);
     if (h.seller_email && !sellerEmail) setSellerEmail(h.seller_email);
@@ -72,83 +87,44 @@ export default function UnderContractScreen() {
     if (h.seller_realtor_email && !agentEmail) setAgentEmail(h.seller_realtor_email);
     if (h.seller_realtor_firm && !agentFirm) setAgentFirm(h.seller_realtor_firm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveHouseId, houseList.length]);
-
-  const apiBase = (
-    (process.env.EXPO_PUBLIC_API_URL as string | undefined) ||
-    'https://realtorportal.parallelstudios.co'
-  ).replace(/\/$/, '');
-
-  const canSubmit = !!searchId && !!effectiveHouseId && !submitting;
+  }, [houseId, houseList.length]);
 
   const submit = async () => {
-    if (!searchId || !effectiveHouseId) {
-      toast.show('Pick the house going under contract first.', {
-        variant: 'error',
-      });
+    if (!searchId) return;
+    const depositNum = deposit.trim() ? Number(deposit.replace(/[^0-9.]/g, '')) : null;
+    if (depositNum !== null && !Number.isFinite(depositNum)) {
+      toast.show('Enter the deposit as a number.', { variant: 'error' });
       return;
     }
+    const capture = isBuyerSide && houseId;
     setSubmitting(true);
     try {
-      const { data: sess } = await supabase.auth.getSession();
-      const token = sess.session?.access_token;
-
-      // We always send the listing agent as the party to add (house-scoped,
-      // seller-side). When no agent contact is given we still mark the house
-      // under contract - the participant insert just won't notify anyone.
-      const hasAgent = !!(agentName.trim() || agentEmail.trim());
-
-      const r = await fetch(`${apiBase}/api/participants/add`, {
+      await apiFetch(`/api/deals/${searchId}/under-contract`, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        body: {
+          binding_date: binding ? ymd(binding) : null,
+          earnest_money_due: depositDue ? ymd(depositDue) : null,
+          earnest_money_amount: depositNum,
+          due_diligence_end: step.diligence && diligence ? ymd(diligence) : null,
+          lease_start: step.start && start ? ymd(start) : null,
+          closing_date: closing ? ymd(closing) : null,
+          contract_url: contractUrl.trim() || null,
+          message: message.trim() || null,
+          offer_house_id: capture ? houseId : null,
+          seller_name: capture ? sellerName.trim() || null : null,
+          seller_email: capture ? sellerEmail.trim().toLowerCase() || null : null,
+          seller_realtor_name: capture ? agentName.trim() || null : null,
+          seller_realtor_email: capture ? agentEmail.trim().toLowerCase() || null : null,
+          seller_realtor_firm: capture ? agentFirm.trim() || null : null,
         },
-        body: JSON.stringify({
-          search_id: searchId,
-          role: 'co_realtor',
-          represents: 'seller',
-          name: hasAgent ? agentName.trim() || undefined : undefined,
-          email: hasAgent
-            ? agentEmail.trim().toLowerCase() || undefined
-            : undefined,
-          house_id: effectiveHouseId,
-          // Seller party defaults to the conservative visibility used on the
-          // web house-scoped party (docs + dates, not financials/messages).
-          can_view_documents: true,
-          can_view_financials: false,
-          can_view_messages: false,
-          can_view_dates: true,
-          seller_capture: {
-            mark_under_contract: true,
-            seller_name: sellerName.trim() || null,
-            seller_email: sellerEmail.trim() || null,
-            seller_realtor_name: agentName.trim() || null,
-            seller_realtor_email: agentEmail.trim().toLowerCase() || null,
-            seller_realtor_firm: agentFirm.trim() || null,
-          },
-        }),
       });
-      const raw = await r.text();
-      let json: any = null;
-      try {
-        json = raw ? JSON.parse(raw) : null;
-      } catch {}
-      if (!r.ok || !json?.ok) {
-        throw new Error(json?.error || `Failed (HTTP ${r.status}).`);
-      }
-
       // Refresh everything the deal screen reads.
-      queryClient.invalidateQueries({ queryKey: ['search', searchId] });
-      queryClient.invalidateQueries({ queryKey: ['houses', searchId] });
-      queryClient.invalidateQueries({
-        queryKey: ['deal-participants', searchId],
-      });
-      queryClient.invalidateQueries({ queryKey: ['activities', searchId] });
+      for (const key of ['search', 'houses', 'deal-participants', 'activities', 'importantDates']) {
+        queryClient.invalidateQueries({ queryKey: [key, searchId] });
+      }
       queryClient.invalidateQueries({ queryKey: ['clientSearches'] });
       queryClient.invalidateQueries({ queryKey: ['realtorDeals'] });
-
-      toast.show('Marked under contract.', { variant: 'success' });
+      toast.show(step.doneToast, { variant: 'success' });
       router.back();
     } catch (e: any) {
       toast.show(humanError(e), { variant: 'error' });
@@ -157,155 +133,115 @@ export default function UnderContractScreen() {
     }
   };
 
+  const inputStyle = [styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }];
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <Tabs.Screen options={{ title: step.title }} />
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Back">
           <Ionicons name="chevron-back" size={28} color={colors.text} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>
-          Under contract
-        </Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>{step.title}</Text>
         <View style={{ width: 28 }} />
       </View>
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.container}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={[styles.intro, { color: colors.textSecondary }]}>
-            Pick the house your buyer is going under contract on, then tell us
-            who&apos;s selling. The listing agent is added to this one property
-            only - they never see your buyer&apos;s other houses.
-          </Text>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.intro, { color: colors.textSecondary }]}>{step.intro}</Text>
 
-          <Text style={[styles.label, { color: colors.textSecondary }]}>
-            Home going under contract
-          </Text>
-          {housesLoading ? (
-            <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
-          ) : houseList.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              No houses on this deal yet. Add a house first.
-            </Text>
-          ) : (
-            <View style={{ gap: 8 }}>
-              {houseList.map((h) => {
-                const selected = effectiveHouseId === h.id;
-                return (
-                  <Pressable
-                    key={h.id}
-                    onPress={() => setHouseId(h.id)}
-                    style={[
-                      styles.houseRow,
-                      {
-                        borderColor: selected ? colors.primary : colors.border,
-                        backgroundColor: selected
-                          ? colors.primary + '14'
-                          : colors.surface,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={selected ? 'radio-button-on' : 'radio-button-off'}
-                      size={20}
-                      color={selected ? colors.primary : colors.textSecondary}
+          <DateField label={step.binding} value={binding} onChange={setBinding} colors={colors} />
+          <DateField label={step.depositDue} value={depositDue} onChange={setDepositDue} colors={colors} />
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{step.depositAmount}</Text>
+          <TextInput
+            value={deposit}
+            onChangeText={setDeposit}
+            placeholder={t.lease ? (t.commercial ? '15000' : '2400') : '5000'}
+            placeholderTextColor={colors.textSecondary}
+            keyboardType="numeric"
+            style={inputStyle}
+          />
+          {step.diligence ? (
+            <DateField label={step.diligence} value={diligence} onChange={setDiligence} colors={colors} />
+          ) : null}
+          {step.start ? <DateField label={step.start} value={start} onChange={setStart} colors={colors} /> : null}
+          <DateField label={step.closing} value={closing} onChange={setClosing} colors={colors} />
+
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{step.contractUrl}</Text>
+          <TextInput
+            value={contractUrl}
+            onChangeText={setContractUrl}
+            placeholder="https://…"
+            placeholderTextColor={colors.textSecondary}
+            autoCapitalize="none"
+            keyboardType="url"
+            style={inputStyle}
+          />
+
+          {isBuyerSide ? (
+            <>
+              <Text style={[styles.section, { color: colors.text }]}>Which {terms.property}?</Text>
+              {housesLoading ? (
+                <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
+              ) : houseList.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.textSecondary }]}>
+                  No {terms.properties} on this deal yet — you can still save the dates.
+                </Text>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  <Choice
+                    selected={houseId === null}
+                    title="Choose later"
+                    subtitle={null}
+                    onPress={() => setHouseId(null)}
+                    colors={colors}
+                  />
+                  {houseList.map((h) => (
+                    <Choice
+                      key={h.id}
+                      selected={houseId === h.id}
+                      title={h.address}
+                      subtitle={propertyFacts(h, flavor).slice(0, 3).join(' · ') || null}
+                      onPress={() => setHouseId(h.id)}
+                      colors={colors}
                     />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text
-                        style={[styles.houseAddr, { color: colors.text }]}
-                        numberOfLines={1}
-                      >
-                        {h.address}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.housePrice,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        {h.list_price
-                          ? '$' + Number(h.list_price).toLocaleString()
-                          : 'No price'}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+                  ))}
+                </View>
+              )}
 
-          <Text
-            style={[styles.label, { color: colors.textSecondary, marginTop: 24 }]}
-          >
-            Seller (optional)
-          </Text>
-          <Field
-            placeholder="Seller name"
-            value={sellerName}
-            onChangeText={setSellerName}
-            autoCapitalize="words"
-            colors={colors}
-          />
-          <Field
-            placeholder="Seller email"
-            value={sellerEmail}
-            onChangeText={setSellerEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            colors={colors}
-          />
+              {houseId ? (
+                <>
+                  <Text style={[styles.section, { color: colors.text }]}>{step.otherSideQuestion} (optional)</Text>
+                  <TextInput value={agentName} onChangeText={setAgentName} placeholder={step.agentLabel + ' name'} placeholderTextColor={colors.textSecondary} autoCapitalize="words" style={inputStyle} />
+                  <TextInput value={agentEmail} onChangeText={setAgentEmail} placeholder={step.agentLabel + ' email'} placeholderTextColor={colors.textSecondary} autoCapitalize="none" keyboardType="email-address" style={inputStyle} />
+                  <TextInput value={agentFirm} onChangeText={setAgentFirm} placeholder={step.agentLabel + ' firm'} placeholderTextColor={colors.textSecondary} autoCapitalize="words" style={inputStyle} />
+                  <TextInput value={sellerName} onChangeText={setSellerName} placeholder={step.partyLabel + ' name'} placeholderTextColor={colors.textSecondary} autoCapitalize="words" style={inputStyle} />
+                  <TextInput value={sellerEmail} onChangeText={setSellerEmail} placeholder={step.partyLabel + ' email'} placeholderTextColor={colors.textSecondary} autoCapitalize="none" keyboardType="email-address" style={inputStyle} />
+                  <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                    We&apos;ll invite the {step.agentLabel.toLowerCase()} (and {step.partyLabel.toLowerCase()}, if given) to this one{' '}
+                    {terms.property} only - they never see your client&apos;s other {terms.properties}.
+                  </Text>
+                </>
+              ) : null}
+            </>
+          ) : null}
 
-          <Text
-            style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}
-          >
-            Listing agent (optional)
-          </Text>
-          <Field
-            placeholder="Listing agent name"
-            value={agentName}
-            onChangeText={setAgentName}
-            autoCapitalize="words"
-            colors={colors}
+          <Text style={[styles.label, { color: colors.textSecondary, marginTop: 18 }]}>Note to everyone (optional)</Text>
+          <TextInput
+            value={message}
+            onChangeText={setMessage}
+            placeholder="A line that appears in the email to all parties."
+            placeholderTextColor={colors.textSecondary}
+            multiline
+            style={[...inputStyle, { minHeight: 80 }]}
           />
-          <Field
-            placeholder="Listing agent email"
-            value={agentEmail}
-            onChangeText={setAgentEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            colors={colors}
-          />
-          <Field
-            placeholder="Listing agent firm"
-            value={agentFirm}
-            onChangeText={setAgentFirm}
-            autoCapitalize="words"
-            colors={colors}
-          />
-          <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            If we recognize the listing agent&apos;s email and they&apos;re
-            selling this same address in Realtor Portal, we&apos;ll connect the
-            two sides automatically.
-          </Text>
 
           <Pressable
             onPress={submit}
-            disabled={!canSubmit}
-            style={[
-              styles.submit,
-              { backgroundColor: canSubmit ? colors.primary : colors.border },
-            ]}
+            disabled={submitting}
+            style={[styles.submit, { backgroundColor: colors.primary, opacity: submitting ? 0.7 : 1 }]}
           >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.submitLabel}>Mark under contract</Text>
-            )}
+            {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitLabel}>{step.submit}</Text>}
           </Pressable>
           <View style={{ height: 40 }} />
         </ScrollView>
@@ -314,38 +250,99 @@ export default function UnderContractScreen() {
   );
 }
 
-function Field({
-  placeholder,
+/** A picked date as YYYY-MM-DD in the phone's own time zone. */
+function ymd(d: Date): string {
+  const pad = (n: number) => (n < 10 ? '0' : '') + n;
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function DateField({
+  label,
   value,
-  onChangeText,
-  autoCapitalize,
-  keyboardType,
+  onChange,
   colors,
 }: {
-  placeholder: string;
-  value: string;
-  onChangeText: (s: string) => void;
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-  keyboardType?: 'default' | 'email-address';
-  colors: any;
+  label: string;
+  value: Date | null;
+  onChange: (d: Date | null) => void;
+  colors: ReturnType<typeof useTheme>['colors'];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Pressable
+          onPress={() => setOpen((v) => !v)}
+          style={[styles.input, { flex: 1, marginBottom: 0, borderColor: colors.border, backgroundColor: colors.surface }]}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+        >
+          <Text style={{ color: value ? colors.text : colors.textSecondary, fontSize: 16 }}>
+            {value ? value.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Pick a date'}
+          </Text>
+        </Pressable>
+        {value ? (
+          <Pressable
+            onPress={() => onChange(null)}
+            style={[styles.clear, { borderColor: colors.border }]}
+            accessibilityLabel={'Clear ' + label}
+          >
+            <Ionicons name="close" size={18} color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
+      </View>
+      {open ? (
+        <DateTimePicker
+          value={value || new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'inline' : 'default'}
+          onChange={(e: DateTimePickerEvent, d?: Date) => {
+            if (Platform.OS !== 'ios') setOpen(false);
+            if (e.type === 'set' && d) onChange(d);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function Choice({
+  selected,
+  title,
+  subtitle,
+  onPress,
+  colors,
+}: {
+  selected: boolean;
+  title: string;
+  subtitle: string | null;
+  onPress: () => void;
+  colors: ReturnType<typeof useTheme>['colors'];
 }) {
   return (
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      placeholderTextColor={colors.textSecondary}
-      autoCapitalize={autoCapitalize ?? 'sentences'}
-      keyboardType={keyboardType ?? 'default'}
+    <Pressable
+      onPress={onPress}
       style={[
-        styles.input,
+        styles.houseRow,
         {
-          color: colors.text,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
+          borderColor: selected ? colors.primary : colors.border,
+          backgroundColor: selected ? colors.primary + '14' : colors.surface,
         },
       ]}
-    />
+    >
+      <Ionicons
+        name={selected ? 'radio-button-on' : 'radio-button-off'}
+        size={20}
+        color={selected ? colors.primary : colors.textSecondary}
+      />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[styles.houseAddr, { color: colors.text }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? <Text style={[styles.housePrice, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -361,14 +358,10 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: '700' },
   container: { padding: 16 },
   intro: { fontSize: 13, lineHeight: 18, marginBottom: 20 },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0,
-    marginBottom: 8,
-  },
-  hint: { fontSize: 12, marginTop: 8 },
-  empty: { fontSize: 13, fontStyle: 'italic', paddingVertical: 12 },
+  label: { fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  section: { fontSize: 15, fontWeight: '600', marginTop: 20, marginBottom: 10 },
+  hint: { fontSize: 12, marginTop: 4 },
+  empty: { fontSize: 13, fontStyle: 'italic', paddingVertical: 8 },
   houseRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -388,11 +381,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 10,
   },
-  submit: {
-    marginTop: 22,
-    paddingVertical: 14,
-    borderRadius: 14,
+  clear: {
+    width: 46,
+    borderWidth: 1,
+    borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
   },
+  submit: { marginTop: 22, paddingVertical: 14, borderRadius: 14, alignItems: 'center' },
   submitLabel: { color: '#fff', fontWeight: '700', fontSize: 16 },
 });

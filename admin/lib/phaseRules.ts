@@ -11,8 +11,9 @@ import {
  * What each phase requires, shared by the web action (updatePhaseAction) and
  * the mobile API (/api/deals/[id]/phase) so the two can never disagree.
  *
- * Sales keep their original rules and wording. Leases ask for rent instead
- * of a price, and a lease signing date instead of a closing date.
+ * Residential sales keep their original rules and wording; commercial sales
+ * have the same rules in their own words. Leases ask for rent instead of a
+ * price, and a lease signing date instead of a closing date.
  */
 
 export type PhaseExtras = {
@@ -45,6 +46,25 @@ export function phaseChangeError(deal: PhaseDeal, phase: string, extras?: PhaseE
   const terms = dealTerms(deal);
   const label = phaseLabelFor(phase, deal);
   const x = extras || {};
+
+  if (!t.lease && !t.standard) {
+    // Commercial sale: the same rules in the deal's own words (LOI, property).
+    if (phase === 'offer_made') {
+      if (!positive(x.offer_amount)) return `The LOI price is required to move to ${label}.`;
+      if (!x.offer_house_id) return `Pick which ${terms.property} the ${terms.offer} is on to move to ${label}.`;
+    }
+    if (phase === 'counter_offer' && !positive(x.counter_offer_amount))
+      return `A counter-offer amount is required to move to ${label}.`;
+    if (phase === 'under_contract')
+      return `Use "${terms.contractAction}" to move into ${label} - it captures the ${terms.property}, dates, and the ${terms.otherRole.toLowerCase()}.`;
+    if (phase === 'closing') {
+      if (!x.closing_date) return `A closing date is required to move to ${label}.`;
+      if (!positive(x.closing_amount)) return `A closing amount is required to move to ${label}.`;
+    }
+    if (phase === 'closed' && !positive(x.closing_amount ?? deal.closing_amount))
+      return `A final closing amount is required to mark the deal ${label}.`;
+    return null;
+  }
 
   if (!t.lease) {
     if (phase === 'offer_made') {

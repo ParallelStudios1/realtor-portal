@@ -19,11 +19,14 @@ import { supabase } from '@/lib/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
+import { DealTypePicker, DEFAULT_DEAL_TYPE, type DealTypeValue } from '@/components/DealTypePicker';
 
 /**
- * Realtor → invite a buyer or seller. Hits /api/clients/invite which
- * sends the magic-link email AND creates the users + client_searches rows
- * so messaging, houses, etc. have something to attach to.
+ * Realtor → invite a client (buyer, seller, tenant or landlord; residential
+ * or commercial). Hits /api/clients/invite which sends the branded invite
+ * AND creates the users + client_searches rows (and the first property, when
+ * an address is given) so messaging, properties, etc. have something to
+ * attach to — the same fields as the web invite form.
  */
 export default function InviteClientScreen() {
   const { user, userProfile } = useAuth();
@@ -41,7 +44,8 @@ export default function InviteClientScreen() {
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [kind, setKind] = useState<'buyer' | 'seller'>('buyer');
+  const [dealType, setDealType] = useState<DealTypeValue>(DEFAULT_DEAL_TYPE);
+  const [address, setAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const submit = async () => {
@@ -65,7 +69,11 @@ export default function InviteClientScreen() {
         body: JSON.stringify({
           full_name: fullName.trim(),
           email: email.trim().toLowerCase(),
-          role_in_deal: kind,
+          role_in_deal: dealType.kind,
+          transaction_type: dealType.transaction_type,
+          property_class: dealType.property_class,
+          property_type: dealType.property_type,
+          address: address.trim() || null,
         }),
       });
       const raw = await r.text();
@@ -114,22 +122,6 @@ export default function InviteClientScreen() {
             We'll email them a link to set their password.
           </Text>
 
-          {/* Buyer / Seller toggle */}
-          <View style={s.kindRow}>
-            <KindButton
-              label="Buyer"
-              active={kind === 'buyer'}
-              colors={colors}
-              onPress={() => setKind('buyer')}
-            />
-            <KindButton
-              label="Seller"
-              active={kind === 'seller'}
-              colors={colors}
-              onPress={() => setKind('seller')}
-            />
-          </View>
-
           <Field
             label="Full name"
             value={fullName}
@@ -146,6 +138,16 @@ export default function InviteClientScreen() {
             autoCapitalize="none"
             colors={colors}
           />
+          <Field
+            label="Property address (optional)"
+            value={address}
+            onChangeText={setAddress}
+            placeholder="123 Main St, Atlanta GA 30303"
+            autoCapitalize="words"
+            colors={colors}
+          />
+
+          <DealTypePicker value={dealType} onChange={setDealType} />
 
           <Pressable
             onPress={submit}
@@ -164,40 +166,6 @@ export default function InviteClientScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-function KindButton({
-  label,
-  active,
-  colors,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  colors: any;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        s.kindBtn,
-        {
-          borderColor: active ? colors.primary : colors.border,
-          backgroundColor: active ? colors.primary + '14' : 'transparent',
-        },
-      ]}
-    >
-      <Text
-        style={{
-          color: active ? colors.primary : colors.textSecondary,
-          fontWeight: '700',
-        }}
-      >
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -248,14 +216,6 @@ const s = StyleSheet.create({
   back: { fontSize: 14 },
   title: { fontSize: 24, fontWeight: '800' },
   subtitle: { fontSize: 14, marginTop: 4, marginBottom: 16 },
-  kindRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  kindBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    alignItems: 'center',
-  },
   fieldLabel: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
   input: {
     borderWidth: 1,

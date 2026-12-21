@@ -14,7 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useTheme } from '@/lib/theme';
-import { useDealParticipants } from '@/lib/queries';
+import { useDealParticipants, useSearch } from '@/lib/queries';
+import { roleLabelFor, sideLabelFor, type DealFlavor } from '@/lib/dealKind';
 import {
   useUpdateParticipant,
   useRemoveParticipant,
@@ -28,16 +29,21 @@ import { humanError } from '@/lib/humanError';
  * visibility permissions, remove them, or open a private message thread.
  */
 
-const PARTY_ROLES = [
-  { id: 'realtor', label: 'Realtor' },
-  { id: 'co_realtor', label: 'Co-realtor' },
-  { id: 'buyer', label: 'Buyer' },
-  { id: 'seller', label: 'Seller' },
-  { id: 'attorney', label: 'Attorney' },
-  { id: 'inspector', label: 'Inspector' },
-  { id: 'lender', label: 'Lender' },
-  { id: 'mortgage_broker', label: 'Mortgage broker' },
-  { id: 'other', label: 'Other' },
+// Every role a party can hold; labels come from roleLabelFor so a lease reads
+// tenant / landlord.
+const PARTY_ROLE_IDS = [
+  'realtor',
+  'co_realtor',
+  'buyer',
+  'seller',
+  'attorney',
+  'inspector',
+  'lender',
+  'mortgage_broker',
+  'appraiser',
+  'title_agent',
+  'property_manager',
+  'other',
 ];
 
 const PERMS: { key: string; label: string }[] = [
@@ -51,6 +57,9 @@ export default function ParticipantsScreen() {
   const { id: searchId } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
   const toast = useToast();
+  const { data: search } = useSearch(searchId);
+  const flavor: DealFlavor = (search as any) ?? null;
+  const PARTY_ROLES = PARTY_ROLE_IDS.map((id) => ({ id, label: roleLabelFor(id, flavor) }));
 
   const {
     data: participants,
@@ -175,8 +184,8 @@ export default function ParticipantsScreen() {
                 textAlign: 'center',
               }}
             >
-              No extra parties yet. Tap + to invite the opposing realtor, an
-              attorney, inspector, lender, etc.
+              No extra parties yet. Tap + to invite the other side&apos;s agent,
+              an attorney, inspector, lender, property manager, etc.
             </Text>
           </View>
         ) : (
@@ -210,7 +219,8 @@ export default function ParticipantsScreen() {
                       style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}
                       numberOfLines={1}
                     >
-                      {(p.role || 'other').replace(/_/g, ' ')}
+                      {roleLabelFor(p.role || 'other', flavor)}
+                      {p.role === 'co_realtor' && p.represents ? ' · ' + sideLabelFor(p.represents, flavor) : ''}
                       {p.external_email ? ' · ' + p.external_email : ''}
                     </Text>
                   </View>

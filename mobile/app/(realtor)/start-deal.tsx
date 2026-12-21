@@ -18,12 +18,15 @@ import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
 import { apiFetch } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
+import { DealTypePicker, DEFAULT_DEAL_TYPE, type DealTypeValue } from '@/components/DealTypePicker';
+import { dealTerms, startingStagesFor } from '@/lib/dealKind';
 
 /**
  * Attorney deal intake — native twin of the web's /attorney/new.
  *
  * Shaped like the file actually arrives: the attorney's CLIENT is the
- * realtor who referred it, and the realtor brings their buyer or seller.
+ * realtor who referred it, and the realtor brings their client (buyer,
+ * seller, tenant or landlord; residential or commercial).
  * Every section is skippable for direct-engagement files with no agent.
  * Posts to /api/attorney/deals, which runs the same invite pipeline as web.
  */
@@ -33,7 +36,7 @@ export default function StartDealScreen() {
   const queryClient = useQueryClient();
 
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<'buyer' | 'seller'>('buyer');
+  const [type, setType] = useState<DealTypeValue>(DEFAULT_DEAL_TYPE);
   const [phase, setPhase] = useState<'searching' | 'under_contract' | 'closing'>(
     'searching'
   );
@@ -44,7 +47,7 @@ export default function StartDealScreen() {
   const [principalEmail, setPrincipalEmail] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const principal = kind === 'buyer' ? 'Buyer' : 'Seller';
+  const principal = dealTerms(type).clientRole;
 
   const submit = async () => {
     if (!name.trim()) {
@@ -61,7 +64,10 @@ export default function StartDealScreen() {
           method: 'POST',
           body: {
             name: name.trim(),
-            kind,
+            kind: type.kind,
+            transaction_type: type.transaction_type,
+            property_class: type.property_class,
+            property_type: type.property_type,
             phase,
             address: address.trim() || undefined,
             realtor: realtorEmail.trim()
@@ -147,17 +153,18 @@ export default function StartDealScreen() {
             style={[s.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]}
           />
 
-          <Text style={[s.label, { color: colors.text }]}>Which side is this file?</Text>
-          <View style={s.row}>
-            <Chip active={kind === 'buyer'} label="Buyer side" onPress={() => setKind('buyer')} />
-            <Chip active={kind === 'seller'} label="Seller side" onPress={() => setKind('seller')} />
-          </View>
+          <DealTypePicker value={type} onChange={setType} />
 
           <Text style={[s.label, { color: colors.text }]}>Starting stage</Text>
           <View style={s.row}>
-            <Chip active={phase === 'searching'} label="Home search" onPress={() => setPhase('searching')} />
-            <Chip active={phase === 'under_contract'} label="Under contract" onPress={() => setPhase('under_contract')} />
-            <Chip active={phase === 'closing'} label="Closing" onPress={() => setPhase('closing')} />
+            {startingStagesFor(type).map((o) => (
+              <Chip
+                key={o.value}
+                active={phase === o.value}
+                label={o.label.replace(' (default)', '')}
+                onPress={() => setPhase(o.value)}
+              />
+            ))}
           </View>
 
           <Text style={[s.label, { color: colors.text }]}>
@@ -215,7 +222,7 @@ export default function StartDealScreen() {
             <TextInput
               value={principalEmail}
               onChangeText={setPrincipalEmail}
-              placeholder={kind === 'buyer' ? 'buyer@example.com' : 'seller@example.com'}
+              placeholder={principal.toLowerCase() + '@example.com'}
               placeholderTextColor={colors.textSecondary}
               autoCapitalize="none"
               keyboardType="email-address"

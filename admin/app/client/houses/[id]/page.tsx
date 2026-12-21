@@ -8,6 +8,7 @@ import { AgreedHouseClient } from './AgreedHouseClient';
 import { SellerListingControls } from './SellerListingControls';
 import {
   RENT_BASES,
+  commercialDetailRows,
   dealTerms,
   dealType,
   defaultRentBasis,
@@ -248,6 +249,17 @@ export default async function HouseDetailPage({
           </div>
           {(house as any).mls_number && (
             <FmlsListingLine mlsNumber={(house as any).mls_number} updatedAt={(house as any).fmls_updated_at ?? null} />
+          )}
+
+          {commercialDetailRows(house as any, flavor).length > 0 && (
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-ink-200/80 p-4 sm:grid-cols-3">
+              {commercialDetailRows(house as any, flavor).map((r) => (
+                <div key={r.label} className="min-w-0">
+                  <dt className="text-xs text-ink-500">{r.label}</dt>
+                  <dd className="mt-0.5 truncate text-sm font-medium text-ink-900">{r.value}</dd>
+                </div>
+              ))}
+            </dl>
           )}
 
           {house.notes && (

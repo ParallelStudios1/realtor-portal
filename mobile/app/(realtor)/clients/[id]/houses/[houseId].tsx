@@ -11,7 +11,7 @@ import {
   Linking,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, router } from 'expo-router';
+import { useLocalSearchParams, router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
@@ -25,11 +25,23 @@ import { formatHouseStatus, HOUSE_STATUSES } from '@/lib/houseStatus';
 import { Stars } from '@/components/Stars';
 import { FmlsDisclaimer } from '@/components/FmlsDisclaimer';
 import type { HouseStatus } from '@/lib/database.types';
+import {
+  commercialDetailRows,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  leaseTypeLabel,
+  phaseLabelFor,
+  propertyFacts,
+} from '@/lib/dealKind';
 
 /**
- * House detail (realtor side).
+ * Property detail (realtor side) - a home, a commercial building, a space or
+ * a rental, worded for the deal.
  *
  * Realtor can:
+ *   - Edit the property (same form as Add, prefilled)
  *   - Change status (interested → tour_requested → toured → offered/passed)
  *   - When status flips to 'toured': a "Request Feedback" button shows.
  *     Tapping it logs an activity → client gets a push notification → client
@@ -106,13 +118,23 @@ export default function RealtorHouseDetailScreen() {
       // (offer_house_id, clears the proposal, advances phase), so without
       // refetching the deal the "Confirm this home" banner would never clear.
       await Promise.all([refetch(), refetchSearch()]);
-      Alert.alert('Confirmed', 'Home locked in - the deal moved to Awaiting offer.');
+      Alert.alert(
+        'Confirmed',
+        terms.Property + ' locked in - the deal moved to ' + phaseLabelFor('awaiting_offer', flavor) + '.'
+      );
     } catch (e: any) {
       Alert.alert('Could not confirm', e.message ?? String(e));
     } finally {
       setWorking(false);
     }
   };
+
+  const flavor: any = search;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const rent = t.lease ? formatRent((house as any).lease_rate, (house as any).lease_rate_basis || defaultRentBasis(flavor)) : null;
+  const facts = propertyFacts(house as any, flavor, { price: false });
+  const details = commercialDetailRows(house as any, flavor);
 
   const clientProposedThis =
     (search as any)?.house_proposed_house_id === house.id &&
@@ -145,6 +167,7 @@ export default function RealtorHouseDetailScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <Tabs.Screen options={{ title: terms.Property }} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -153,19 +176,31 @@ export default function RealtorHouseDetailScreen() {
           <Image source={{ uri: house.photo_url }} style={styles.photo} contentFit="cover" />
         ) : (
           <View style={[styles.photoPlaceholder, { backgroundColor: colors.surface }]}>
-            <Ionicons name="home-outline" size={40} color={colors.textSecondary} />
+            <Ionicons name={t.commercial ? 'business-outline' : 'home-outline'} size={40} color={colors.textSecondary} />
           </View>
         )}
 
         <View style={styles.body}>
-          <Text style={[styles.address, { color: colors.text }]}>{house.address}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+            <Text style={[styles.address, { color: colors.text, flex: 1 }]}>{house.address}</Text>
+            <Pressable
+              onPress={() => router.push(`/(realtor)/clients/${searchId}/add-house?houseId=${house.id}` as any)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={'Edit ' + terms.property}
+              style={[styles.editBtn, { borderColor: colors.border }]}
+            >
+              <Ionicons name="create-outline" size={15} color={colors.text} />
+              <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>Edit</Text>
+            </Pressable>
+          </View>
 
           {clientProposedThis && (
             <View style={styles.confirmBanner}>
-              <Text style={styles.confirmTitle}>Client picked this home</Text>
+              <Text style={styles.confirmTitle}>Client picked this {terms.property}</Text>
               <Text style={styles.confirmBody}>
-                Your client wants this house. Confirm to lock it in and move the
-                deal to Awaiting offer.
+                Your client wants this {terms.property}. Confirm to lock it in and move the deal to{' '}
+                {phaseLabelFor('awaiting_offer', flavor)}.
               </Text>
               <Pressable
                 onPress={confirmHome}
@@ -173,34 +208,48 @@ export default function RealtorHouseDetailScreen() {
                 style={[styles.confirmBtn, working && { opacity: 0.6 }]}
               >
                 <Text style={styles.confirmBtnText}>
-                  {working ? 'Confirming…' : 'Confirm this home'}
+                  {working ? 'Confirming…' : 'Confirm this ' + terms.property}
                 </Text>
               </Pressable>
             </View>
           )}
           {isAgreedHome && (
             <View style={styles.agreedBanner}>
-              <Text style={styles.agreedText}>✓ Agreed home for this deal</Text>
+              <Text style={styles.agreedText}>Agreed {terms.property} for this deal</Text>
             </View>
           )}
 
-          {house.list_price ? (
+          {t.lease ? (
+            rent ? (
+              <Text style={[styles.price, { color: colors.text }]}>
+                {rent}
+                {(house as any).lease_type ? ' ' + leaseTypeLabel((house as any).lease_type, true) : ''}
+              </Text>
+            ) : null
+          ) : house.list_price ? (
             <Text style={[styles.price, { color: colors.text }]}>
               ${Number(house.list_price).toLocaleString()}
             </Text>
           ) : null}
-          <Text style={[styles.specRow, { color: colors.textSecondary }]}>
-            {[
-              house.bedrooms ? `${house.bedrooms} bed` : null,
-              house.bathrooms ? `${house.bathrooms} bath` : null,
-              house.square_feet ? `${house.square_feet.toLocaleString()} sqft` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
+          {facts.length > 0 ? (
+            <Text style={[styles.specRow, { color: colors.textSecondary }]}>{facts.join(' · ')}</Text>
+          ) : null}
+          {details.length > 0 ? (
+            <View style={[styles.detailGrid, { borderColor: colors.border }]}>
+              {details.map((r) => (
+                <View key={r.label} style={styles.detailCell}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{r.label}</Text>
+                  <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>
+                    {r.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
 
-          {/* House facts - filled by FMLS autofill or by hand. */}
-          {((house as any).year_built ||
+          {/* Home facts - filled by FMLS autofill or by hand (commercial
+              properties show theirs in the grid above). */}
+          {!t.commercial && ((house as any).year_built ||
             (house as any).lot_acres != null ||
             (house as any).annual_taxes != null ||
             (house as any).hoa_fee != null ||
@@ -319,7 +368,7 @@ export default function RealtorHouseDetailScreen() {
               ) : (
                 <>
                   <Text style={[styles.helpText, { color: colors.textSecondary }]}>
-                    Send your client a notification asking for a 1-5 rating on this house.
+                    Send your client a notification asking for a 1-5 rating on this {terms.property}.
                   </Text>
                   <Pressable
                     onPress={requestFeedback}
@@ -350,6 +399,26 @@ const styles = StyleSheet.create({
   photoPlaceholder: { width: '100%', height: 220, alignItems: 'center', justifyContent: 'center' },
   body: { padding: 20 },
   address: { fontSize: 22, fontWeight: '700' },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 2,
+  },
+  detailGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    marginTop: 12,
+  },
+  detailCell: { width: '50%', paddingHorizontal: 8, paddingVertical: 6 },
   confirmBanner: {
     marginTop: 14,
     borderWidth: 1.5,

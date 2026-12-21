@@ -178,15 +178,22 @@ export async function POST(req: Request) {
       { onConflict: 'id' }
     );
 
-    // client_searches row (one per client per firm)
+    // client_searches row: reuse the client's open deal of the SAME type at
+    // this firm (a re-invite); otherwise create one. A client who bought a
+    // home and now leases office space gets a second deal, not their old one.
     const { data: existingSearch } = await service
       .from('client_searches')
       .select('id')
       .eq('client_id', clientId)
       .eq('firm_id', me.firm_id)
-      .maybeSingle();
+      .eq('kind', dealType.kind)
+      .eq('transaction_type', dealType.transaction_type)
+      .eq('property_class', dealType.property_class)
+      .neq('phase', 'closed')
+      .order('created_at', { ascending: false })
+      .limit(1);
 
-    let searchId = existingSearch?.id as string | undefined;
+    let searchId = (existingSearch?.[0] as any)?.id as string | undefined;
     if (!searchId) {
       const { data: createdSearch, error: searchErr } = await service
         .from('client_searches')

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { DealTypePicker, DEFAULT_DEAL_TYPE, type DealTypeValue } from '@/components/DealTypePicker';
-import { dealTerms, dealType as flavorOf, phaseLabelFor, roleLabelFor } from '@/lib/dealKind';
+import { dealTerms, roleLabelFor, startingStagesFor } from '@/lib/dealKind';
 
 /**
  * Attorney deal intake, shaped like the file actually arrives.
@@ -33,22 +33,6 @@ function extraRoleLabel(role: string, type: DealTypeValue) {
   if (role === 'co_realtor') return "Other side's realtor";
   if (role === 'realtor') return 'Another realtor';
   return roleLabelFor(role, type);
-}
-
-/** Starting-stage choices, worded for the kind of deal. */
-function stageOptions(type: DealTypeValue) {
-  const t = flavorOf(type);
-  const later =
-    t.key === 'res_lease'
-      ? ['Already approved', 'Already at lease signing']
-      : t.key === 'com_lease'
-        ? ['LOI already signed', 'Already at lease signing']
-        : ['Already under contract', 'Already closing'];
-  return [
-    { value: 'searching', label: `${phaseLabelFor('searching', type)} (default)` },
-    { value: 'under_contract', label: later[0] },
-    { value: 'closing', label: later[1] },
-  ];
 }
 
 let nextId = 1;
@@ -103,7 +87,7 @@ export function NewDealForm({
             defaultValue="searching"
             className="input mt-1.5"
           >
-            {stageOptions(type).map((o) => (
+            {startingStagesFor(type).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>

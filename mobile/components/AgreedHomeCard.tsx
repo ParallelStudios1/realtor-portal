@@ -5,10 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useTheme } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
+import { dealTerms, dealType, propertyFacts } from '@/lib/dealKind';
 
 /**
- * "Agreed home" card. Shown on the realtor deal detail and the client home when
- * the deal has a confirmed home (client_searches.offer_house_id +
+ * "Agreed home" card (agreed property / space / rental on other deals). Shown
+ * on the realtor deal detail and the client home when the deal has a
+ * confirmed property (client_searches.offer_house_id +
  * house_agreed_at). Reads the agreed house's address straight from supabase and
  * resolves who agreed (client vs. realtor vs. staff) from house_agreed_by.
  *
@@ -50,9 +52,13 @@ export function AgreedHomeCard({
   // Only render once the deal actually has an agreed home.
   if (!offerHouseId || !agreedAt) return null;
 
-  // Seller deals: the "agreed home" IS the listing - label it that way and
-  // skip the buyer-flavored "agreed by" line.
-  const isSeller = search?.kind === 'seller';
+  // Seller / landlord deals: the agreed property IS the listing - label it
+  // that way and skip the "agreed by" line.
+  const t = dealType(search ?? null);
+  const terms = dealTerms(search ?? null);
+  const isSeller = t.side === 'seller';
+  // Price, or the asking rent on a lease (with its basis).
+  const headline = house ? propertyFacts(house, search ?? null)[0] ?? null : null;
 
   const whoLabel =
     agreedBy && clientId && agreedBy === clientId
@@ -76,18 +82,16 @@ export function AgreedHomeCard({
       ]}
     >
       <View style={styles.headerRow}>
-        <Ionicons name="home" size={16} color={colors.success} />
+        <Ionicons name={t.commercial ? 'business' : 'home'} size={16} color={colors.success} />
         <Text style={[styles.label, { color: colors.success }]}>
-          {isSeller ? 'Your listing' : 'Agreed home'}
+          {isSeller ? 'Your listing' : 'Agreed ' + terms.property}
         </Text>
       </View>
       <Text style={[styles.address, { color: colors.text }]} numberOfLines={2}>
-        {house?.address || (isSeller ? 'Your listing' : 'Confirmed home')}
+        {house?.address || (isSeller ? 'Your listing' : 'Confirmed ' + terms.property)}
       </Text>
-      {house?.list_price ? (
-        <Text style={[styles.price, { color: colors.textSecondary }]}>
-          ${Number(house.list_price).toLocaleString()}
-        </Text>
+      {headline && (t.lease ? house?.lease_rate != null : house?.list_price != null) ? (
+        <Text style={[styles.price, { color: colors.textSecondary }]}>{headline}</Text>
       ) : null}
       {!isSeller && (
         <Text style={[styles.meta, { color: colors.textSecondary }]}>

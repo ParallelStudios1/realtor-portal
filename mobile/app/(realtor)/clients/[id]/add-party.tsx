@@ -20,14 +20,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
 import { defaultPartyPermissions } from '@/lib/partyPermissions';
+import { useSearch, useHouses } from '@/lib/queries';
+import { dealTerms, dealType, type DealFlavor } from '@/lib/dealKind';
 
 /**
  * Mobile "Add party to deal" screen. Mirrors the web AddPartyModal:
  *
- *   - Phone-first (SMS is the primary channel - see /lib/notify on the web)
- *   - Email optional (only required if they already have a Realtor Portal
- *     account that we want to link this party to)
- *   - Role picker covering every PartyRole the web supports
+ *   - Email required (it's how every party gets access + notices - the API
+ *     rejects a party without one), phone optional for a text invite
+ *   - Role picker covering every PartyRole the web supports, worded for the
+ *     deal (tenant / landlord on a lease)
+ *   - Which side a co-realtor represents, and an optional single property
+ *     to scope them to
  *   - Visibility checkboxes
  *
  * Posts to /api/participants/add - same backend the web modal hits, so
@@ -46,37 +50,77 @@ type PartyRole =
   | 'appraiser'
   | 'title_agent'
   | 'mortgage_broker'
+  | 'property_manager'
   | 'other';
 
-const PARTY_ROLES: { id: PartyRole; label: string; hint: string }[] = [
-  { id: 'realtor', label: 'Realtor', hint: 'Lead agent on this deal.' },
-  {
-    id: 'co_realtor',
-    label: 'Co-realtor',
-    hint: 'Opposing-side or co-listing realtor.',
-  },
-  { id: 'buyer', label: 'Buyer', hint: 'Buyer or buying party.' },
-  { id: 'seller', label: 'Seller', hint: 'Seller or selling party.' },
-  { id: 'attorney', label: 'Attorney', hint: 'Closing or transactional attorney.' },
-  { id: 'inspector', label: 'Inspector', hint: 'Home / pest / septic inspector.' },
-  { id: 'lender', label: 'Lender', hint: 'Loan officer at the bank.' },
-  { id: 'appraiser', label: 'Appraiser', hint: 'Values the home for the lender.' },
-  { id: 'title_agent', label: 'Title agent', hint: 'Title search, insurance and closing.' },
-  {
-    id: 'mortgage_broker',
-    label: 'Mortgage broker',
-    hint: 'Independent broker shopping the loan.',
-  },
-  { id: 'other', label: 'Other', hint: 'Someone else involved in the deal.' },
-];
+/** The roles to offer, worded for this kind of deal (same list as the web). */
+function partyRolesFor(flavor: DealFlavor): { id: PartyRole; label: string; hint: string }[] {
+  const t = dealType(flavor);
+  return [
+    {
+      id: 'co_realtor',
+      label: 'Co-realtor',
+      hint: 'Another agent - your firm or a cross-firm co-op agent.',
+    },
+    { id: 'realtor', label: 'Realtor', hint: 'Lead agent on this deal.' },
+    {
+      id: 'buyer',
+      label: t.lease ? 'Tenant' : 'Buyer',
+      hint: t.lease
+        ? 'Another tenant on the lease (a co-tenant, partner, or guarantor).'
+        : 'Second buyer (spouse, partner, co-purchaser).',
+    },
+    {
+      id: 'seller',
+      label: t.lease ? 'Landlord' : 'Seller',
+      hint: t.lease ? 'The owner leasing the property.' : 'Seller or selling party.',
+    },
+    { id: 'attorney', label: 'Attorney', hint: t.lease ? 'Lease counsel.' : 'Closing or real-estate counsel.' },
+    {
+      id: 'inspector',
+      label: 'Inspector',
+      hint: t.commercial ? 'Property condition or environmental inspector.' : 'Property inspector.',
+    },
+    { id: 'lender', label: 'Lender', hint: t.commercial ? 'Commercial lender.' : 'Mortgage lender.' },
+    { id: 'appraiser', label: 'Appraiser', hint: t.commercial ? 'Commercial appraiser.' : 'Home appraiser.' },
+    { id: 'title_agent', label: 'Title agent', hint: 'Title search, insurance and closing.' },
+    { id: 'mortgage_broker', label: 'Mortgage broker', hint: 'Independent broker shopping the loan.' },
+    { id: 'property_manager', label: 'Property manager', hint: 'Manages the property for the owner.' },
+    {
+      id: 'other',
+      label: 'Other',
+      hint: t.commercial
+        ? 'Surveyor, architect, contractor - anyone else on the deal.'
+        : 'Someone else involved in the deal.',
+    },
+  ];
+}
 
 export default function AddPartyScreen() {
   const { id: searchId } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { data: search } = useSearch(searchId);
+  const { data: houses } = useHouses(searchId);
+  const flavor: DealFlavor = (search as any) ?? null;
+  const lease = dealType(flavor).lease;
+  const terms = dealTerms(flavor);
+  const PARTY_ROLES = partyRolesFor(flavor);
+  const houseList = ((houses ?? []) as any[]).filter((h) => h?.id && h?.address);
 
   const [role, setRole] = useState<PartyRole>('co_realtor');
+  // A cross-firm co-op agent usually represents the OPPOSITE side from us:
+  // on our buyer/tenant deal they're on the seller/landlord side, and vice
+  // versa. Seeded once the deal loads; the realtor can change it.
+  const [represents, setRepresents] = useState<'' | 'buyer' | 'seller'>('');
+  const [representsTouched, setRepresentsTouched] = useState(false);
+  useEffect(() => {
+    if (representsTouched || !search) return;
+    const k = (search as any).kind;
+    setRepresents(k === 'buyer' ? 'seller' : k === 'seller' ? 'buyer' : '');
+  }, [search, representsTouched]);
+  const [houseId, setHouseId] = useState<string>('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -118,13 +162,13 @@ export default function AddPartyScreen() {
     };
   }, [role, searchId, touched, name, email]);
 
-  const canSubmit =
-    !!searchId && (name.trim() || phone.trim() || email.trim()) && !submitting;
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const canSubmit = !!searchId && emailOk && !submitting;
 
   const submit = async () => {
     if (!searchId) return;
-    if (!name.trim() && !phone.trim() && !email.trim()) {
-      toast.show('Give me a name, phone, or email.', { variant: 'error' });
+    if (!emailOk) {
+      toast.show('Enter their email - it is how they get access to the deal.', { variant: 'error' });
       return;
     }
     setSubmitting(true);
@@ -143,6 +187,11 @@ export default function AddPartyScreen() {
         body: JSON.stringify({
           search_id: searchId,
           role,
+          represents: role === 'co_realtor' && represents ? represents : undefined,
+          house_id:
+            houseId && (role === 'buyer' || role === 'seller' || role === 'co_realtor')
+              ? houseId
+              : undefined,
           name: name.trim() || undefined,
           email: email.trim().toLowerCase() || undefined,
           phone: phone.trim() || undefined,
@@ -230,6 +279,85 @@ export default function AddPartyScreen() {
             {PARTY_ROLES.find((r) => r.id === role)?.hint}
           </Text>
 
+          {role === 'co_realtor' ? (
+            <>
+              <Text style={[styles.label, { color: colors.textSecondary, marginTop: 22 }]}>
+                Represents
+              </Text>
+              <View style={styles.roleGrid}>
+                {(
+                  [
+                    { id: 'buyer', label: (lease ? 'Tenant' : 'Buyer') + "'s side" },
+                    { id: 'seller', label: (lease ? 'Landlord' : 'Seller') + "'s side" },
+                  ] as const
+                ).map((o) => {
+                  const on = represents === o.id;
+                  return (
+                    <Pressable
+                      key={o.id}
+                      onPress={() => {
+                        setRepresentsTouched(true);
+                        setRepresents(on ? '' : o.id);
+                      }}
+                      style={[
+                        styles.rolePill,
+                        {
+                          backgroundColor: on ? colors.primary : colors.surface,
+                          borderColor: on ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: on ? '#fff' : colors.text, fontWeight: '600', fontSize: 13 }}>
+                        {o.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                Cross-firm co-op agents usually represent the opposite side from you.
+              </Text>
+            </>
+          ) : null}
+
+          {(role === 'buyer' || role === 'seller' || role === 'co_realtor') && houseList.length > 0 ? (
+            <>
+              <Text style={[styles.label, { color: colors.textSecondary, marginTop: 22 }]}>
+                Which {terms.property} is this for? (optional)
+              </Text>
+              <View style={{ gap: 8 }}>
+                {[{ id: '', address: 'All ' + terms.properties + ' on this deal' }, ...houseList].map((h: any) => {
+                  const on = houseId === h.id;
+                  return (
+                    <Pressable
+                      key={h.id || 'all'}
+                      onPress={() => setHouseId(h.id)}
+                      style={[
+                        styles.houseRow,
+                        {
+                          borderColor: on ? colors.primary : colors.border,
+                          backgroundColor: on ? colors.primary + '14' : colors.surface,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={on ? 'radio-button-on' : 'radio-button-off'}
+                        size={18}
+                        color={on ? colors.primary : colors.textSecondary}
+                      />
+                      <Text style={{ flex: 1, color: colors.text, fontSize: 14 }} numberOfLines={1}>
+                        {h.address}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                Scopes them to one {terms.property} - their view shows only that {terms.property}.
+              </Text>
+            </>
+          ) : null}
+
           <Text style={[styles.label, { color: colors.textSecondary, marginTop: 22 }]}>
             Name
           </Text>
@@ -245,7 +373,7 @@ export default function AddPartyScreen() {
           />
 
           <Text style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}>
-            Phone (text invite)
+            Phone (optional)
           </Text>
           <TextInput
             value={phone}
@@ -257,11 +385,11 @@ export default function AddPartyScreen() {
             style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]}
           />
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            We&apos;ll text them the deal link. US numbers in any format are fine.
+            We&apos;ll also text them the deal link. US numbers in any format are fine.
           </Text>
 
           <Text style={[styles.label, { color: colors.textSecondary, marginTop: 16 }]}>
-            Email (optional)
+            Email
           </Text>
           <TextInput
             value={email}
@@ -277,8 +405,8 @@ export default function AddPartyScreen() {
             style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]}
           />
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            If they have a Realtor Portal account we&apos;ll link this party to it.
-            For opposing realtors we&apos;ll generate a one-tap signup link.
+            How they get access to the deal. If they already have a Realtor Portal
+            account we&apos;ll link this party to it.
           </Text>
 
           <View style={[styles.fieldset, { borderColor: colors.border, backgroundColor: colors.surface }]}>
@@ -352,6 +480,15 @@ const styles = StyleSheet.create({
   },
   hint: { fontSize: 12, marginTop: 6 },
   roleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  houseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
   rolePill: {
     paddingHorizontal: 14,
     paddingVertical: 8,

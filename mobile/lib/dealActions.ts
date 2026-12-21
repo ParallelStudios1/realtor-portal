@@ -204,6 +204,9 @@ export function useUpdateListing() {
         commission_pct?: number | null;
         sold_price?: number | null;
         sold_at?: string | null;
+        /** Lease listings: asking rent and how it's quoted. */
+        lease_rate?: number | null;
+        lease_rate_basis?: string | null;
       };
     }) =>
       apiFetch(`/api/listings/${input.searchId}`, {
@@ -229,6 +232,9 @@ export function useAddOffer() {
       earnestMoney?: number | null;
       financing?: string | null;
       notes?: string | null;
+      /** Lease proposals / applications: how the rent is quoted, and the term. */
+      rateBasis?: string | null;
+      termMonths?: number | null;
     }) =>
       apiFetch(`/api/listings/${input.searchId}/offers`, {
         method: 'POST',
@@ -240,6 +246,8 @@ export function useAddOffer() {
           earnest_money: input.earnestMoney ?? null,
           financing: input.financing || null,
           notes: input.notes || null,
+          rate_basis: input.rateBasis || null,
+          term_months: input.termMonths ?? null,
         },
       }),
     onSuccess: (_d, v) => {

@@ -12,7 +12,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useTheme } from '@/lib/theme';
-import { useHouses } from '@/lib/queries';
+import { useHouses, useSearch } from '@/lib/queries';
+import { dealTerms } from '@/lib/dealKind';
 import {
   useShowings,
   useShowingFeedback,
@@ -68,6 +69,8 @@ export default function ShowingsScreen() {
   const { data: showings, isLoading, refetch } = useShowings(searchId);
   const { data: feedback } = useShowingFeedback(searchId);
   const { data: houses } = useHouses(searchId);
+  const { data: dealRow } = useSearch(searchId);
+  const terms = dealTerms((dealRow as any) ?? null);
   const schedule = useScheduleShowing();
   const reschedule = useRescheduleShowing();
   const updateStatus = useUpdateShowingStatus();
@@ -210,7 +213,7 @@ export default function ShowingsScreen() {
             {!editing && (houses ?? []).length > 0 && (
               <>
                 <Text style={[s.label, { color: colors.textSecondary }]}>
-                  Home
+                  {terms.Property}
                 </Text>
                 <View style={s.chipRow}>
                   {(houses ?? []).map((h: any) => (
@@ -239,7 +242,7 @@ export default function ShowingsScreen() {
                             houseId === h.id ? colors.primary : colors.text,
                         }}
                       >
-                        {h.address || 'Home'}
+                        {h.address || terms.Property}
                       </Text>
                     </Pressable>
                   ))}

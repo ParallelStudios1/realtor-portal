@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { ClientNav, ClientTabBar } from './ClientNav';
 import { logoutAction } from '../login/actions';
+import { propertiesNavLabel } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,14 @@ export default async function ClientLayout({ children }: { children: React.React
 
   const brand = firm?.brand_color || '#0F172A';
 
+  // Name the properties tab for this client's deals (Homes, Rentals, Spaces…).
+  const { data: myDeals } = await supabase
+    .from('client_searches')
+    .select('kind, transaction_type, property_class')
+    .eq('client_id', me.user_id)
+    .eq('firm_id', me.firm_id!);
+  const propertiesLabel = propertiesNavLabel((myDeals || []) as any[]);
+
   return (
     <div className="min-h-screen bg-ink-50 pb-24 md:pb-0">
       <header className="sticky top-0 z-30 border-b border-ink-200/80 bg-white/95 backdrop-blur">
@@ -37,13 +46,14 @@ export default async function ClientLayout({ children }: { children: React.React
           tagline={firm?.tagline || null}
           email={me.email || null}
           accentColor={brand}
+          propertiesLabel={propertiesLabel}
           logoutAction={logoutAction}
         />
       </header>
 
       {children}
 
-      <ClientTabBar accentColor={brand} />
+      <ClientTabBar accentColor={brand} propertiesLabel={propertiesLabel} />
     </div>
   );
 }

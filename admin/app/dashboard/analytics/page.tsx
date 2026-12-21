@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
 import { getSupabaseServiceRoleClient } from '@/lib/supabaseServer';
 import { getSeatUsage } from '@/lib/seats';
-import { isLeaseDeal, totalLeaseValue } from '@/lib/dealKind';
+import { dealTerms, isLeaseDeal, phaseLabelFor, roleLabelFor, totalLeaseValue, type DealFlavor } from '@/lib/dealKind';
 import { tierHasFeature } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
@@ -88,7 +88,7 @@ export default async function AnalyticsPage() {
         .select(
           `id, action, target, created_at, search_id,
            actor:users!activities_actor_id_fkey ( full_name, email ),
-           search:client_searches!activities_search_id_fkey ( id, name, realtor_id )`
+           search:client_searches!activities_search_id_fkey ( id, name, realtor_id, kind, transaction_type, property_class )`
         )
         .eq('firm_id', firmId)
         .order('created_at', { ascending: false })
@@ -561,12 +561,12 @@ export default async function AnalyticsPage() {
                         {a.actor?.full_name || a.actor?.email || 'Someone'}
                       </strong>{' '}
                       <span className="text-ink-700">
-                        {humanizeAction(a.action)}
+                        {humanizeAction(a.action, a.search ?? null)}
                       </span>
                       {a.target && (
                         <span className="text-ink-700">
                           {' '}
-                          {prettyTarget(a.action, a.target)}
+                          {prettyTarget(a.action, a.target, a.search ?? null)}
                         </span>
                       )}
                       {a.search?.name && (
@@ -626,7 +626,14 @@ type ActivityRow = {
   created_at: string;
   search_id: string | null;
   actor: { full_name: string | null; email: string | null } | null;
-  search: { id: string; name: string | null; realtor_id: string | null } | null;
+  search: {
+    id: string;
+    name: string | null;
+    realtor_id: string | null;
+    kind?: string | null;
+    transaction_type?: string | null;
+    property_class?: string | null;
+  } | null;
 };
 
 function Kpi({
@@ -697,11 +704,12 @@ function prettyPhase(p: string | null | undefined): string {
   return p.replace(/_/g, ' ');
 }
 
-function humanizeAction(action: string): string {
+function humanizeAction(action: string, flavor: DealFlavor): string {
+  const noun = dealTerms(flavor).property;
   const map: Record<string, string> = {
     phase_change: 'moved the deal to',
-    house_added: 'added a property -',
-    house_updated: 'updated a property -',
+    house_added: 'added a ' + noun + ' -',
+    house_updated: 'updated a ' + noun + ' -',
     deal_type_changed: 'changed the deal type to',
     property_manager_added: 'added a property manager -',
     tour_confirmed: 'confirmed a tour for',
@@ -712,8 +720,8 @@ function humanizeAction(action: string): string {
     alert: 'sent an alert -',
     attorney_added: 'added an attorney -',
     co_realtor_added: 'added a co-realtor -',
-    buyer_added: 'added a buyer -',
-    seller_added: 'added a seller -',
+    buyer_added: 'added a ' + roleLabelFor('buyer', flavor).toLowerCase() + ' -',
+    seller_added: 'added a ' + roleLabelFor('seller', flavor).toLowerCase() + ' -',
     docusign_linked: 'linked a DocuSign envelope',
     deal_updated: 'updated deal details -',
     message: 'sent a message',
@@ -721,20 +729,10 @@ function humanizeAction(action: string): string {
   return map[action] || action.replace(/_/g, ' ');
 }
 
-function prettyTarget(action: string, target: string | null) {
+/** Phase names read in the deal's own words (Lease drafting, LOI submitted...). */
+function prettyTarget(action: string, target: string | null, flavor: DealFlavor) {
   if (!target) return '';
-  if (action === 'phase_change') {
-    const map: Record<string, string> = {
-      searching: 'Searching',
-      awaiting_offer: 'Awaiting Offer',
-      offer_made: 'Offer Made',
-      counter_offer: 'Counter Offer',
-      under_contract: 'Under Contract',
-      closing: 'Closing',
-      closed: 'Closed',
-    };
-    return map[target] || target;
-  }
+  if (action === 'phase_change' || action === 'phase_changed') return phaseLabelFor(target, flavor);
   return target;
 }
 

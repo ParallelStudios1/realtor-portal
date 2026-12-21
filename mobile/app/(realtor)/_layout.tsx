@@ -75,10 +75,11 @@ export default function RealtorTabsLayout() {
       <Tabs.Screen name="clients/[id]" options={{ href: null, title: 'Deal' }} />
       <Tabs.Screen name="clients/[id]/upload" options={{ href: null, title: 'Upload document' }} />
       <Tabs.Screen name="clients/[id]/add-date" options={{ href: null, title: 'Add date' }} />
-      <Tabs.Screen name="clients/[id]/add-house" options={{ href: null, title: 'Add home' }} />
-      <Tabs.Screen name="clients/[id]/houses/[houseId]" options={{ href: null, title: 'Home' }} />
-      <Tabs.Screen name="clients/[id]/financials" options={{ href: null, title: 'Financials' }} />
-      <Tabs.Screen name="clients/[id]/under-contract" options={{ href: null, title: 'Under contract' }} />
+      <Tabs.Screen name="clients/[id]/add-house" options={{ href: null, title: 'Add property' }} />
+      <Tabs.Screen name="clients/[id]/houses/[houseId]" options={{ href: null, title: 'Property' }} />
+      <Tabs.Screen name="clients/[id]/financials" options={{ href: null, title: 'Numbers' }} />
+      <Tabs.Screen name="clients/[id]/under-contract" options={{ href: null, title: 'Contract step' }} />
+      <Tabs.Screen name="clients/[id]/deal-type" options={{ href: null, title: 'Deal type' }} />
       <Tabs.Screen name="clients/[id]/phase" options={{ href: null, title: 'Update phase' }} />
       <Tabs.Screen name="clients/[id]/deal-chat" options={{ href: null, title: 'Deal chat' }} />
       <Tabs.Screen name="clients/[id]/alert" options={{ href: null, title: 'Send alert' }} />

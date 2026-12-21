@@ -128,10 +128,9 @@ export async function inviteClientAction(fd: FormData) {
   const wantDealNow = fd.get('start_deal') === '1';
 
   // We need a client_searches row to anchor the deal_invites token (its
-  // search_id is NOT NULL). Reuse one if the client already has one for this
-  // firm; otherwise create it. This is the same row the "start a deal now"
-  // flow would create, so there's no extra clutter beyond one search per
-  // invited client.
+  // search_id is NOT NULL). Reuse the client's open deal of the SAME type at
+  // this firm (a re-invite); otherwise create it. A client who bought a home
+  // and now leases office space gets a second deal, not their old one.
   let searchId: string | null = null;
   {
     const { data: existing } = await service
@@ -139,8 +138,13 @@ export async function inviteClientAction(fd: FormData) {
       .select('id')
       .eq('client_id', clientId)
       .eq('firm_id', me!.firm_id)
-      .maybeSingle();
-    searchId = existing?.id ?? null;
+      .eq('kind', dealType.kind)
+      .eq('transaction_type', dealType.transaction_type)
+      .eq('property_class', dealType.property_class)
+      .neq('phase', 'closed')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    searchId = (existing?.[0] as any)?.id ?? null;
     if (!searchId) {
       const { data: createdSearch, error: searchErr } = await service
         .from('client_searches')

@@ -15,6 +15,7 @@ import { useTheme } from '@/lib/theme';
 import { useSearch } from '@/lib/queries';
 import { useSetAttorney } from '@/lib/mutations';
 import { useToast } from '@/components/Toast';
+import { dealType } from '@/lib/dealKind';
 
 export default function AttorneyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,8 +81,8 @@ export default function AttorneyScreen() {
         >
           <Ionicons name="briefcase" size={18} color="#1D4ED8" />
           <Text style={s.bannerText}>
-            Add the closing attorney. If you include their email, they can sign
-            in and see this deal automatically.
+            Add the {dealType((search as any) ?? null).lease ? 'lease attorney' : 'closing attorney'}. If you
+            include their email, they can sign in and see this deal automatically.
           </Text>
         </View>
 

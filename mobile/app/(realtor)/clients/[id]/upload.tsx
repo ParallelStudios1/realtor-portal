@@ -17,7 +17,9 @@ import { useTheme } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
-import { uploadDealDocument, DOC_FOLDERS, type DocVisibility } from '@/lib/documents';
+import { uploadDealDocument, type DocVisibility } from '@/lib/documents';
+import { useSearch } from '@/lib/queries';
+import { documentFoldersFor } from '@/lib/dealKind';
 import { Button } from '@/components/ui';
 
 /**
@@ -39,6 +41,11 @@ export default function UploadDocumentScreen() {
   const [step, setStep] = useState('');
   const [done, setDone] = useState(false);
   const [folder, setFolder] = useState<string>('General');
+  // The folders for THIS kind of deal (Lease / Application on a rental, Due
+  // diligence / Financials on a commercial sale, ...), General first.
+  const { data: dealRow } = useSearch(searchId);
+  const flavorFolders = documentFoldersFor((dealRow as any) ?? null);
+  const folders = ['General', ...flavorFolders.filter((f) => f !== 'General')];
   const [visibility, setVisibility] = useState<DocVisibility>('everyone');
   const [hostFirmId, setHostFirmId] = useState<string | null>(null);
 
@@ -178,7 +185,7 @@ export default function UploadDocumentScreen() {
 
         <Text style={[st.label, { color: colors.text }]}>Folder</Text>
         <View style={st.chips}>
-          {DOC_FOLDERS.map((f) => {
+          {folders.map((f) => {
             const on = folder === f;
             return (
               <Pressable

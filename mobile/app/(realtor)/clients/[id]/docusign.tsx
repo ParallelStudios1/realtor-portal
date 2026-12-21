@@ -241,7 +241,7 @@ export default function SigningLinksScreen() {
             <TextInput
               value={signerNames}
               onChangeText={setSignerNames}
-              placeholder="e.g. Jane Buyer, John Seller"
+              placeholder="e.g. Jane Smith, John Lee"
               placeholderTextColor={colors.textSecondary + '88'}
               style={[s.input, { color: colors.text, borderColor: colors.border }]}
             />

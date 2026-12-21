@@ -38,9 +38,13 @@ import { supabase } from '@/lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import {
   DEAL_PHASES,
+  celebrationFor,
+  dealTerms,
+  dealType,
   phaseLabelFor,
   phaseLabelShortFor,
   nextStepHintFor,
+  roleLabelFor,
 } from '@/lib/dealKind';
 
 /**
@@ -127,6 +131,10 @@ export default function ClientHomeScreen() {
   } = useClientSearches(userProfile?.firm_id, false, user?.id);
 
   const activeSearch = searches?.[0];
+  // The deal row drives every label: listings, commercial deals and leases
+  // read in their own words.
+  const flavor: any = activeSearch ?? null;
+  const terms = dealTerms(flavor);
 
   const { data: dates, refetch: refetchDates } = useImportantDates(
     activeSearch?.id,
@@ -179,13 +187,13 @@ export default function ClientHomeScreen() {
       if (isNaN(dt.getTime())) continue;
       out.push({
         dateStr: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`,
-        label: `Tour: ${t.house?.address || 'home'}`,
+        label: `Tour: ${t.house?.address || terms.property}`,
         kind: 'tour',
         time: dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
       });
     }
     return out;
-  }, [dates, tours]);
+  }, [dates, tours, terms.property]);
 
   const phaseIdx = activeSearch
     ? PHASES.findIndex((p) => p.id === activeSearch.phase)
@@ -224,14 +232,27 @@ export default function ClientHomeScreen() {
       if (seen !== activeSearch.phase) {
         const c = CELEBRATIONS[activeSearch.phase as string];
         if (c && activeSearch.phase !== 'searching') {
-          // Seller deals get listing-lifecycle copy instead of buyer copy.
-          const isSeller = (activeSearch as any)?.kind === 'seller';
-          const variant = isSeller && c.seller ? c.seller : c;
+          const t = dealType(activeSearch as any);
+          const phase = activeSearch.phase as string;
+          let title: string;
+          let body: string;
+          if (t.standard) {
+            // Residential sale: the original copy; sellers get the listing
+            // lifecycle instead of the buyer copy.
+            const variant = t.side === 'seller' && c.seller ? c.seller : c;
+            title = variant.title;
+            body = variant.body;
+          } else {
+            // Commercial deals and leases: the milestone in their own words.
+            title = phaseLabelFor(phase, activeSearch as any);
+            body = celebrationFor(phase, activeSearch as any) || '';
+          }
           setCelebration({
-            icon: c.icon,
-            title: variant.title,
-            body: variant.body,
-            phase: activeSearch.phase as string,
+            icon:
+              phase === 'closed' && !t.standard ? (t.lease ? 'key-outline' : 'business-outline') : c.icon,
+            title,
+            body,
+            phase,
             searchId: activeSearch.id,
           });
         } else {
@@ -373,7 +394,7 @@ export default function ClientHomeScreen() {
               {activeSearch && (
                 <Text style={s.heroSub}>
                   <Text style={{ fontWeight: '600' }}>
-                    {phaseLabelFor(activeSearch.phase as any, (activeSearch as any).kind ?? null)}
+                    {phaseLabelFor(activeSearch.phase as any, flavor)}
                   </Text>
                 </Text>
               )}
@@ -455,14 +476,11 @@ export default function ClientHomeScreen() {
                       fontWeight: phaseIdx === i ? '700' : '500',
                     }}
                   >
-                    {phaseLabelShortFor(p.id, (activeSearch as any)?.kind)}
+                    {phaseLabelShortFor(p.id, flavor)}
                   </Text>
                 ))}
               </View>
-              {nextStepHintFor(
-                activeSearch.phase,
-                (activeSearch as any)?.kind,
-              ) ? (
+              {nextStepHintFor(activeSearch.phase, flavor) ? (
                 <Text
                   style={{
                     marginTop: 10,
@@ -471,16 +489,13 @@ export default function ClientHomeScreen() {
                     color: colors.textSecondary,
                   }}
                 >
-                  {nextStepHintFor(
-                    activeSearch.phase,
-                    (activeSearch as any)?.kind,
-                  )}
+                  {nextStepHintFor(activeSearch.phase, flavor)}
                 </Text>
               ) : null}
             </Card>
 
-            {/* Agreed home - once a home is confirmed on the deal, surface it
-                prominently so the client sees the house everyone agreed on. */}
+            {/* Agreed property - once one is confirmed on the deal, surface it
+                prominently so the client sees what everyone agreed on. */}
             {(activeSearch as any).offer_house_id &&
             (activeSearch as any).house_agreed_at ? (
               <AgreedHomeCard
@@ -618,7 +633,7 @@ export default function ClientHomeScreen() {
                           {display}
                         </Text>
                         <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                          {(p.role || 'other').replace(/_/g, ' ')}
+                          {roleLabelFor(p.role || 'other', flavor)}
                         </Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
@@ -713,11 +728,11 @@ export default function ClientHomeScreen() {
                 flush because this column is already padded. */}
             <TourRequestsCard tours={tours ?? []} colors={colors} flush />
             <FinancialsCard search={activeSearch} colors={colors} flush />
-            <OffersCard offers={offers ?? []} colors={colors} flush />
+            <OffersCard offers={offers ?? []} colors={colors} flush flavor={flavor} />
             <SigningLinksCard envelopes={envelopes ?? []} colors={colors} flush />
 
-            {/* Deal chat isn't a tab, so it gets a row here (Homes and
-                Documents are already in the tab bar). */}
+            {/* Deal chat isn't a tab, so it gets a row here (the properties
+                and Documents are already in the tab bar). */}
             <Pressable
               onPress={() => router.push('/(client)/deal-chat' as any)}
               style={({ pressed }) => [s.card, s.chatRow, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}
@@ -742,10 +757,10 @@ export default function ClientHomeScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 13, color: colors.text }} numberOfLines={2}>
                         <Text style={{ fontWeight: '600' }}>
-                          {describeActivity(a.action, a.target, (activeSearch as any)?.kind).verb}
+                          {describeActivity(a.action, a.target, flavor).verb}
                         </Text>
-                        {describeActivity(a.action, a.target, (activeSearch as any)?.kind).target
-                          ? ' ' + describeActivity(a.action, a.target, (activeSearch as any)?.kind).target
+                        {describeActivity(a.action, a.target, flavor).target
+                          ? ' ' + describeActivity(a.action, a.target, flavor).target
                           : ''}
                       </Text>
                     </View>

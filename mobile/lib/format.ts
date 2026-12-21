@@ -1,13 +1,13 @@
 import { format, formatDistance, isToday, isTomorrow, isPast } from 'date-fns';
 import { DealPhase } from './database.types';
-import { phaseLabelFor, type DealKind } from './dealKind';
+import { phaseLabelFor, type DealFlavor } from './dealKind';
 
 /**
- * Kind-aware phase label. Pass the deal's `kind` so seller deals read like
- * listings ("Active · Listed") instead of buyer searches ("Awaiting offer").
+ * Deal-aware phase label. Pass the deal row (or its kind) so listings,
+ * commercial deals and leases read in their own words.
  */
-export function formatPhase(phase: DealPhase, kind?: DealKind): string {
-  return phaseLabelFor(phase, kind ?? null);
+export function formatPhase(phase: DealPhase, flavor?: DealFlavor): string {
+  return phaseLabelFor(phase, flavor ?? null);
 }
 
 export function formatDate(dateString: string): string {

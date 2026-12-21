@@ -1,12 +1,13 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { DealPhase } from '@/lib/database.types';
-import { DEAL_PHASES, phaseLabelShortFor, type DealKind } from '@/lib/dealKind';
+import { DEAL_PHASES, phaseLabelShortFor, type DealFlavor } from '@/lib/dealKind';
 import { useTheme } from '@/lib/theme';
 
 interface PhaseStepperProps {
   currentPhase: DealPhase;
-  kind?: DealKind;
+  /** The deal (or its kind); leases and commercial deals get their own labels. */
+  kind?: DealFlavor;
   size?: 'small' | 'large';
 }
 

@@ -2,14 +2,14 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Activity, User } from '@/lib/database.types';
 import { formatRelativeTime } from '@/lib/format';
-import { phaseLabelFor, type DealKind } from '@/lib/dealKind';
+import { dealTerms, phaseLabelFor, roleLabelFor, type DealFlavor } from '@/lib/dealKind';
 import { useTheme } from '@/lib/theme';
 
 interface ActivityRowProps {
   activity: Activity;
   actor?: User;
-  /** Deal kind, so phase names read right for listings ("Active · Listed"). */
-  kind?: DealKind;
+  /** The deal (or its kind), so phase names read right ("Active · Listed", "Lease drafting"). */
+  kind?: DealFlavor;
   last?: boolean;
 }
 
@@ -17,23 +17,31 @@ interface ActivityRowProps {
 export function describeActivity(
   action: string,
   target: string | null | undefined,
-  kind?: DealKind
+  kind?: DealFlavor
 ): { verb: string; target: string | null } {
   const t = target || null;
+  const flavor = kind ?? null;
+  const noun = dealTerms(flavor).property;
   switch (action) {
     case 'deal_created':
       return { verb: 'Started the deal', target: null };
     case 'phase_change':
     case 'phase_changed':
-      return { verb: 'Moved to', target: t ? phaseLabelFor(t as any, kind ?? null) : null };
+      return { verb: 'Moved to', target: t ? phaseLabelFor(t as any, flavor) : null };
+    case 'deal_type_changed':
+      return { verb: 'Deal type changed to', target: t };
     case 'house_added':
-      return { verb: 'Added a home', target: t };
+      return { verb: 'Added a ' + noun, target: t };
+    case 'house_updated':
+      return { verb: 'Updated the ' + noun, target: t };
     case 'house_agreed':
       return { verb: 'Agreed on', target: t };
     case 'buyer_added':
-      return { verb: 'Added buyer', target: t };
+      return { verb: 'Added ' + roleLabelFor('buyer', flavor).toLowerCase(), target: t };
     case 'seller_added':
-      return { verb: 'Added seller', target: t };
+      return { verb: 'Added ' + roleLabelFor('seller', flavor).toLowerCase(), target: t };
+    case 'property_manager_added':
+      return { verb: 'Added property manager', target: t };
     case 'participant_updated':
       return { verb: 'Updated', target: t };
     case 'important_date_added':

@@ -11,16 +11,8 @@ import { apiFetch } from './api';
 
 export type DocVisibility = 'everyone' | 'firm' | 'restricted';
 
-export const DOC_FOLDERS = [
-  'General',
-  'Contracts',
-  'Disclosures',
-  'Inspection',
-  'Appraisal',
-  'Lender',
-  'Title',
-  'Closing',
-] as const;
+// Document folders depend on the kind of deal: see documentFoldersFor in
+// lib/dealKind.
 
 /** Open a deal document in the in-app browser (short-lived signed link). */
 export async function openDealDocument(

@@ -12,10 +12,10 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { useAddImportantDate, useLogActivity } from '@/lib/mutations';
+import { useSearch } from '@/lib/queries';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
-
-const PRESETS = ['Closing Day', 'Appraisal Due', 'Inspection Deadline', 'Offer Expires', 'Earnest Money Due'];
+import { datePresetsFor } from '@/lib/dealKind';
 
 /**
  * Realtor adds an important date for a client search.
@@ -31,6 +31,11 @@ export default function AddImportantDateScreen() {
   const addDate = useAddImportantDate();
   const logActivity = useLogActivity();
   const toast = useToast();
+  const { data: search } = useSearch(searchId);
+  // The common dates for THIS kind of deal (closing day on a sale, lease
+  // signing and commencement on a lease, ...). The label field is free text,
+  // so the web's "Custom" choice is just typing your own.
+  const presets = datePresetsFor((search as any) ?? null).filter((p) => p !== 'Custom');
 
   const [label, setLabel] = useState('');
   const [dateStr, setDateStr] = useState('');
@@ -39,7 +44,7 @@ export default function AddImportantDateScreen() {
 
   const save = async () => {
     if (!label.trim()) {
-      toast.show('Give the date a name like "Closing Day".', {
+      toast.show(`Give the date a name like "${presets[0]}".`, {
         variant: 'error',
       });
       return;
@@ -86,12 +91,12 @@ export default function AddImportantDateScreen() {
         <TextInput
           value={label}
           onChangeText={setLabel}
-          placeholder="e.g. Closing Day"
+          placeholder={'e.g. ' + presets[0]}
           placeholderTextColor={colors.textSecondary}
           style={[styles.input, { color: colors.text, borderColor: colors.border }]}
         />
         <View style={styles.presetRow}>
-          {PRESETS.map((p) => (
+          {presets.map((p) => (
             <Pressable
               key={p}
               onPress={() => setLabel(p)}

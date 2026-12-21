@@ -1,6 +1,9 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/lib/theme';
+import { useAuth } from '@/lib/auth';
+import { useClientSearches } from '@/lib/queries';
+import { propertiesNavLabel } from '@/lib/dealKind';
 
 /**
  * Client tabs - kept tight on purpose. Three is the right number for a phone.
@@ -9,6 +12,10 @@ import { useTheme } from '@/lib/theme';
  */
 export default function ClientLayout() {
   const { colors } = useTheme();
+  const { user, userProfile } = useAuth();
+  // Name the properties tab for this client's deals (Homes, Rentals, Spaces…).
+  const { data: searches } = useClientSearches(userProfile?.firm_id, false, user?.id);
+  const propertiesLabel = propertiesNavLabel((searches ?? []) as any[]);
 
   return (
     <Tabs
@@ -43,7 +50,7 @@ export default function ClientLayout() {
       <Tabs.Screen
         name="houses"
         options={{
-          title: 'Homes',
+          title: propertiesLabel,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="business" size={size} color={color} />
           ),

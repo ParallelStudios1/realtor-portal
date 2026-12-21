@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { useRealtorDeals } from '@/lib/queries';
-import { phaseLabelFor } from '@/lib/dealKind';
+import { dealTerms, dealValueLabel, phaseLabelFor } from '@/lib/dealKind';
 import { SkeletonRow } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { Initials, Pill } from '@/components/ui';
@@ -38,8 +38,8 @@ export default function RealtorClientsScreen() {
   const ctaIcon = isLawFirm ? 'briefcase' : 'person-add';
   const ctaRoute = isLawFirm ? '/(realtor)/start-deal' : '/(realtor)/invite';
   const emptyBody = isLawFirm
-    ? 'Start your first deal - add the referring realtor and their buyer or seller, and it will show up here right away.'
-    : 'Invite your first buyer or seller - their deal will show up here right away.';
+    ? 'Start your first deal - add the referring realtor and their client, and it will show up here right away.'
+    : 'Invite your first client - a buyer, seller, tenant or landlord - and their deal will show up here right away.';
 
   if (deals === undefined) {
     return (
@@ -109,10 +109,12 @@ function DealRow({
   last: boolean;
 }) {
   const { colors } = useTheme();
-  const title = deal.client?.full_name || deal.name || deal.client?.email || (deal.kind === 'seller' ? 'Listing' : 'Purchase');
+  const typeLabel = dealTerms(deal).typeLabel;
+  const title = deal.client?.full_name || deal.name || deal.client?.email || typeLabel;
   const sub = [
-    deal.kind === 'seller' ? 'Listing' : 'Purchase',
+    typeLabel,
     deal.client?.full_name && deal.name ? deal.name : null,
+    dealValueLabel(deal),
     'Updated ' + new Date(deal.updated_at || deal.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
   ]
     .filter(Boolean)
@@ -143,7 +145,7 @@ function DealRow({
           {sub}
         </Text>
         <View style={styles.pills}>
-          <Pill label={phaseLabelFor(deal.phase, deal.kind ?? null)} tone={deal.phase === 'closed' ? 'green' : 'neutral'} />
+          <Pill label={phaseLabelFor(deal.phase, deal)} tone={deal.phase === 'closed' ? 'green' : 'neutral'} />
           {deal.isGuest ? <Pill label="Guest" tone="blue" /> : null}
         </View>
       </View>

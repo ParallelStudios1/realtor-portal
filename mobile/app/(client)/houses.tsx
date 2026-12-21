@@ -13,9 +13,8 @@ import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { useClientSearches, useHouses } from '@/lib/queries';
 import { useUpdateFavoriteHouse } from '@/lib/mutations';
-import { formatPrice } from '@/lib/format';
 import { formatHouseStatus } from '@/lib/houseStatus';
-import { listingStatusLabel } from '@/lib/dealKind';
+import { dealTerms, dealType, listingStatusLabel, propertyFacts } from '@/lib/dealKind';
 import { SkeletonRow } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +30,12 @@ export default function HousesScreen() {
   );
 
   const activeSearch = searches?.[0];
-  const isSeller = (activeSearch as any)?.kind === 'seller';
+  // The deal decides the words: homes, properties, rentals or spaces; a
+  // seller / landlord sees their own listing.
+  const flavor: any = activeSearch ?? null;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const isSeller = t.side === 'seller';
   const { data: houses, isLoading: housesLoading, refetch: refetchHouses } = useHouses(activeSearch?.id);
 
   const updateFavorite = useUpdateFavoriteHouse();
@@ -68,8 +72,8 @@ export default function HousesScreen() {
         ) : !activeSearch ? (
           <EmptyState
             icon="home-outline"
-            title="No active search yet"
-            body="Once your realtor sets up your search, properties will appear here."
+            title="No active deal yet"
+            body="Once your agent sets up your deal, properties will appear here."
           />
         ) : houses && houses.length > 0 ? (
           <View>
@@ -89,18 +93,28 @@ export default function HousesScreen() {
                   >
                     {house.address}
                   </Text>
-                  {house.list_price && (
-                    <Text style={[styles.price, { color: colors.primary }]}>
-                      {formatPrice(house.list_price)}
-                    </Text>
-                  )}
-                  {(house.bedrooms || house.bathrooms || house.square_feet) && (
-                    <Text style={[styles.details, { color: colors.textSecondary }]}>
-                      {house.bedrooms && `${house.bedrooms} bed`}
-                      {house.bathrooms && ` • ${house.bathrooms} bath`}
-                      {house.square_feet && ` • ${house.square_feet.toLocaleString()} sqft`}
-                    </Text>
-                  )}
+                  {(() => {
+                    // Price (or rent on a lease) first, then the facts that
+                    // matter for this kind of property.
+                    const headline = t.lease
+                      ? (house as any).lease_rate != null
+                        ? propertyFacts(house as any, flavor)[0]
+                        : null
+                      : house.list_price != null
+                        ? propertyFacts(house as any, flavor)[0]
+                        : null;
+                    const facts = propertyFacts(house as any, flavor, { price: false });
+                    return (
+                      <>
+                        {headline ? (
+                          <Text style={[styles.price, { color: colors.primary }]}>{headline}</Text>
+                        ) : null}
+                        {facts.length > 0 ? (
+                          <Text style={[styles.details, { color: colors.textSecondary }]}>{facts.join(' · ')}</Text>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                   <Text
                     style={[
                       styles.statusPill,
@@ -108,7 +122,7 @@ export default function HousesScreen() {
                     ]}
                   >
                     {isSeller
-                      ? listingStatusLabel((house as any).listing_status)
+                      ? listingStatusLabel((house as any).listing_status, flavor)
                       : formatHouseStatus(house.status)}
                   </Text>
                 </View>
@@ -136,11 +150,11 @@ export default function HousesScreen() {
         ) : (
           <EmptyState
             icon="home-outline"
-            title={isSeller ? 'No listings yet' : 'No houses yet'}
+            title={isSeller ? 'No listings yet' : 'No ' + terms.properties + ' yet'}
             body={
               isSeller
                 ? "Your listing will show up here once it's added - you or your agent can add it from the web portal."
-                : "Your realtor will add properties to your search soon. They'll show up here."
+                : 'Your agent will add ' + terms.properties + " to your deal soon. They'll show up here."
             }
           />
         )}

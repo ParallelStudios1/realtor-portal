@@ -65,6 +65,23 @@ export type ClientSearch = {
   closed_at: string | null;
   created_at: string;
   updated_at: string;
+  // Deal type (migration 0076). Optional so older rows / selects still parse.
+  kind?: 'buyer' | 'seller' | null;
+  transaction_type?: 'sale' | 'lease' | null;
+  property_class?: 'residential' | 'commercial' | null;
+  property_type?: string | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
+  lease_term_months?: number | null;
+  lease_start?: string | null;
+  lease_end?: string | null;
+  lease_type?: string | null;
+  leased_sf?: number | null;
+  security_deposit?: number | null;
+  ti_allowance_psf?: number | null;
+  free_rent_months?: number | null;
+  rent_escalation_pct?: number | null;
+  commission_amount?: number | null;
 };
 
 export type House = {
@@ -83,6 +100,26 @@ export type House = {
   toured_at: string | null;
   status: HouseStatus;
   created_at: string;
+  // Listing + commercial / lease facts (migrations 0057, 0076). Optional.
+  listing_status?: string | null;
+  mls_number?: string | null;
+  sold_price?: number | null;
+  property_type?: string | null;
+  units?: number | null;
+  building_class?: string | null;
+  zoning?: string | null;
+  lot_acres?: number | null;
+  year_built?: number | null;
+  noi?: number | null;
+  cap_rate?: number | null;
+  occupancy_pct?: number | null;
+  lease_rate?: number | null;
+  lease_rate_basis?: string | null;
+  lease_type?: string | null;
+  opex_psf?: number | null;
+  parking_spaces?: number | null;
+  clear_height_ft?: number | null;
+  loading_docks?: number | null;
 };
 
 export type HouseRating = {

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe, getSupabaseServerClient } from '@/lib/supabaseSsr';
+import { dealTerms, phaseLabelFor, roleLabelFor, type DealFlavor } from '@/lib/dealKind';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Inbox' };
@@ -29,7 +30,8 @@ export default async function InboxPage() {
       .from('activities')
       .select(
         `id, action, target, created_at, search_id,
-         actor:users!activities_actor_id_fkey ( full_name, email )`
+         actor:users!activities_actor_id_fkey ( full_name, email ),
+         search:client_searches!activities_search_id_fkey ( kind, transaction_type, property_class )`
       )
       .eq('firm_id', me.firm_id!)
       .gte('created_at', since)
@@ -81,6 +83,7 @@ export default async function InboxPage() {
   const items: FeedItem[] = [];
 
   for (const a of activities || []) {
+    const flavor: DealFlavor = ((a as any).search as any) ?? null;
     items.push({
       key: 'a-' + a.id,
       kind: 'activity',
@@ -88,9 +91,9 @@ export default async function InboxPage() {
       title: (
         <>
           <strong>{(a as any).actor?.full_name || 'Someone'}</strong>{' '}
-          {humanizeAction(a.action)}{' '}
+          {humanizeAction(a.action, flavor)}{' '}
           <span className="text-ink-700">
-            {prettyTarget(a.action, a.target)}
+            {prettyTarget(a.action, a.target, flavor)}
           </span>
         </>
       ),
@@ -219,10 +222,14 @@ export default async function InboxPage() {
   );
 }
 
-function humanizeAction(action: string): string {
+function humanizeAction(action: string, flavor: DealFlavor): string {
+  const noun = dealTerms(flavor).property;
   const map: Record<string, string> = {
     phase_change: 'moved the deal to',
-    house_added: 'added a house -',
+    house_added: 'added a ' + noun + ' -',
+    house_updated: 'updated a ' + noun + ' -',
+    deal_type_changed: 'changed the deal type to',
+    property_manager_added: 'added a property manager -',
     tour_confirmed: 'confirmed a tour for',
     tour_declined: 'declined a tour for',
     tour_requested: 'requested a tour for',
@@ -231,8 +238,8 @@ function humanizeAction(action: string): string {
     alert: 'sent an alert -',
     attorney_added: 'added an attorney -',
     co_realtor_added: 'added a co-realtor -',
-    buyer_added: 'added a buyer -',
-    seller_added: 'added a seller -',
+    buyer_added: 'added a ' + roleLabelFor('buyer', flavor).toLowerCase() + ' -',
+    seller_added: 'added a ' + roleLabelFor('seller', flavor).toLowerCase() + ' -',
     docusign_linked: 'linked a DocuSign envelope',
     deal_updated: 'updated deal details -',
     message: 'sent a message',
@@ -240,19 +247,10 @@ function humanizeAction(action: string): string {
   return map[action] || action.replace(/_/g, ' ');
 }
 
-function prettyTarget(action: string, target: string | null) {
+/** Phase names read in the deal's own words (Lease drafting, LOI submitted...). */
+function prettyTarget(action: string, target: string | null, flavor: DealFlavor) {
   if (!target) return '';
-  if (action === 'phase_change') {
-    const map: Record<string, string> = {
-      searching: 'Searching',
-      awaiting_offer: 'Awaiting offer',
-      offer_made: 'Offer Made',
-      under_contract: 'Under Contract',
-      closing: 'Closing',
-      closed: 'Closed',
-    };
-    return map[target] || target;
-  }
+  if (action === 'phase_change' || action === 'phase_changed') return phaseLabelFor(target, flavor);
   return target;
 }
 

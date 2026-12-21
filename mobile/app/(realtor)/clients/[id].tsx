@@ -37,8 +37,16 @@ import { Skeleton } from '@/components/Skeleton';
 import { AgreedHomeCard } from '@/components/AgreedHomeCard';
 import { FinancialsCard, OffersCard, SigningLinksCard, TourRequestsCard } from '@/components/DealInfo';
 import { CalendarView, type CalEvent } from '@/components/CalendarView';
-import { Card, Pill, Button, Row, PhaseTrack, Initials, money } from '@/components/ui';
-import { DEAL_PHASES } from '@/lib/dealKind';
+import { Card, Pill, Button, Row, PhaseTrack, Initials } from '@/components/ui';
+import {
+  DEAL_PHASES,
+  dealTerms,
+  dealType,
+  propertyFacts,
+  propertyTypeLabel,
+  roleLabelFor,
+  sideLabelFor,
+} from '@/lib/dealKind';
 
 /**
  * The realtor's deal screen. Every action lives on the card it changes —
@@ -118,7 +126,7 @@ export default function RealtorDealScreen() {
       if (isNaN(dt.getTime())) continue;
       out.push({
         dateStr: `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`,
-        label: `Tour: ${t.house?.address || 'home'}`,
+        label: `Tour: ${t.house?.address || dealTerms(search as any).property}`,
         kind: 'tour',
         time: dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
       });
@@ -142,7 +150,11 @@ export default function RealtorDealScreen() {
   const openMore = () => {
     Alert.alert('More', undefined, [
       { text: 'Send an urgent alert', onPress: () => go('alert') },
-      { text: 'Contract dates & details', onPress: () => go('under-contract') },
+      { text: 'Deal type', onPress: () => go('deal-type') },
+      {
+        text: dealType(search as any).lease ? 'Lease dates & details' : 'Contract dates & details',
+        onPress: () => go('under-contract'),
+      },
       { text: 'Attorney details', onPress: () => go('attorney') },
       { text: 'Open on the web', onPress: () => openWebAuthed(`/dashboard/deals/${(search as any)?.id || id}`) },
       { text: 'Cancel', style: 'cancel' },
@@ -169,10 +181,15 @@ export default function RealtorDealScreen() {
 
   const deal: any = search;
   const isSeller = deal.kind === 'seller';
+  const t = dealType(deal);
+  const terms = dealTerms(deal);
+  // "Client" on a purchase (as always), otherwise their side of the table.
+  const principalRole = isSeller || t.lease ? terms.clientRole : 'Client';
+  const agreedHouse = ((houses ?? []) as any[]).find((h) => h.id === deal.offer_house_id) || null;
   const isGuest = !!userProfile?.firm_id && deal.firm_id && deal.firm_id !== userProfile.firm_id;
   const phaseIdx = (DEAL_PHASES as readonly string[]).indexOf(deal.phase || 'searching');
   const beforeContract = phaseIdx >= 0 && phaseIdx < (DEAL_PHASES as readonly string[]).indexOf('under_contract');
-  const title = deal.client?.full_name || deal.name || (isSeller ? 'Listing' : 'Purchase');
+  const title = deal.client?.full_name || deal.name || terms.typeLabel;
   const now = Date.now();
   const upcomingShowings = ((showings ?? []) as any[]).filter(
     (sh) => sh.status !== 'canceled' && sh.status !== 'completed' && new Date(sh.scheduled_at).getTime() >= now - 3600e3
@@ -191,7 +208,8 @@ export default function RealtorDealScreen() {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[s.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>
             <Text style={[s.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-              {[isSeller ? 'Listing' : 'Purchase', deal.client?.full_name && deal.name ? deal.name : null,
+              {[terms.typeLabel, deal.property_type ? propertyTypeLabel(deal.property_type) : null,
+                deal.client?.full_name && deal.name ? deal.name : null,
                 'Started ' + new Date(deal.started_at || deal.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })]
                 .filter(Boolean).join(' · ')}
             </Text>
@@ -213,7 +231,7 @@ export default function RealtorDealScreen() {
         {/* Phase */}
         <Card>
           <View style={{ paddingTop: 14 }}>
-            <PhaseTrack phase={deal.phase} kind={deal.kind} accent={colors.primary} />
+            <PhaseTrack phase={deal.phase} flavor={deal} accent={colors.primary} />
             {deal.subphase ? (
               <Text style={[s.subphase, { color: colors.textSecondary }]}>
                 Status: <Text style={{ color: colors.text, fontWeight: '500' }}>{deal.subphase}</Text>
@@ -221,7 +239,7 @@ export default function RealtorDealScreen() {
             ) : null}
             <View style={s.btnRow}>
               <Button label="Change phase" variant="secondary" size="sm" onPress={() => go('phase')} />
-              {beforeContract ? <Button label="Go under contract" size="sm" onPress={() => go('under-contract')} /> : null}
+              {beforeContract ? <Button label={terms.contractAction} size="sm" onPress={() => go('under-contract')} /> : null}
             </View>
           </View>
         </Card>
@@ -233,25 +251,39 @@ export default function RealtorDealScreen() {
         ) : null}
 
         {/* Homes / listing */}
-        <Card title={isSeller ? 'Listing' : 'Homes'} count={(houses ?? []).length} actionLabel="+ Add" onAction={() => go('add-house')} flush>
+        <Card title={isSeller ? 'Listing' : terms.Properties} count={(houses ?? []).length} actionLabel="+ Add" onAction={() => go('add-house')} flush>
           {(houses ?? []).length === 0 ? (
             <Text style={[s.empty, { color: colors.textSecondary }]}>
-              {isSeller ? 'Add the home you are selling.' : 'Add the homes your client is considering.'}
+              {isSeller
+                ? `Add the ${terms.property} you are ${t.lease ? 'leasing' : 'selling'}.`
+                : `Add the ${terms.properties} your client is considering.`}
             </Text>
           ) : (
             <View style={s.listPad}>
               {(houses ?? []).map((h: any, i: number) => (
                 <Row
                   key={h.id}
-                  icon="home-outline"
+                  icon={t.commercial ? 'business-outline' : 'home-outline'}
                   title={h.address}
-                  subtitle={[h.list_price ? money(h.list_price) : 'No price yet', h.bedrooms ? `${h.bedrooms} bd` : null, h.bathrooms ? `${h.bathrooms} ba` : null,
-                    h.mls_number ? `FMLS# ${h.mls_number}` : null, deal.offer_house_id === h.id ? 'Agreed home' : null].filter(Boolean).join(' · ')}
+                  subtitle={[
+                    ...((t.lease ? h.lease_rate != null : h.list_price != null) ? [] : [t.lease ? 'No rent yet' : 'No price yet']),
+                    ...propertyFacts(h, deal).slice(0, 4),
+                    h.mls_number ? `FMLS# ${h.mls_number}` : null,
+                    deal.offer_house_id === h.id ? terms.agreedLabel : null,
+                  ].filter(Boolean).join(' · ')}
                   onPress={() => go(`houses/${h.id}`)}
                   last={i === (houses ?? []).length - 1 && !isSeller}
                 />
               ))}
-              {isSeller ? <Row icon="pricetag-outline" title="Listing & offers" subtitle="Status, price, MLS and offers received" onPress={() => go('listing')} last /> : null}
+              {isSeller ? (
+                <Row
+                  icon="pricetag-outline"
+                  title={`Listing & ${terms.offers}`}
+                  subtitle={`Status, ${t.lease ? 'asking rent' : 'price'}, MLS and ${terms.offers} received`}
+                  onPress={() => go('listing')}
+                  last
+                />
+              ) : null}
             </View>
           )}
         </Card>
@@ -289,7 +321,13 @@ export default function RealtorDealScreen() {
         {/* Documents — tap to open */}
         <Card title="Documents" count={(documents ?? []).length} actionLabel="+ Upload" onAction={() => go('upload')} flush>
           {(documents ?? []).length === 0 ? (
-            <Text style={[s.empty, { color: colors.textSecondary }]}>Contracts, disclosures and anything else you share shows up here.</Text>
+            <Text style={[s.empty, { color: colors.textSecondary }]}>
+              {t.lease
+                ? 'Leases, applications, and anything else you share show up here.'
+                : t.commercial
+                  ? 'Contracts, due diligence reports, and anything else you share show up here.'
+                  : 'Contracts, disclosures and anything else you share shows up here.'}
+            </Text>
           ) : (
             <View style={s.listPad}>
               {(documents ?? []).map((d: any, i: number) => (
@@ -326,10 +364,11 @@ export default function RealtorDealScreen() {
         <FinancialsCard
           search={search}
           colors={colors}
+          sqft={agreedHouse?.square_feet ?? null}
           headerRight={<Button label="Edit" variant="secondary" size="sm" onPress={() => go('financials')} />}
         />
 
-        <OffersCard offers={offers ?? []} colors={colors} />
+        <OffersCard offers={offers ?? []} colors={colors} flavor={deal} />
 
         {/* Key dates — calendar + list; tap the circle to mark done */}
         <Card title="Key dates" count={(dates ?? []).length} actionLabel="+ Add" onAction={() => go('add-date')}>
@@ -384,7 +423,7 @@ export default function RealtorDealScreen() {
         >
           <View style={s.listPad}>
             {deal.client?.full_name || deal.client?.email ? (
-              <Row icon="person-outline" title={deal.client.full_name || deal.client.email} subtitle={isSeller ? 'Seller' : 'Client'} />
+              <Row icon="person-outline" title={deal.client.full_name || deal.client.email} subtitle={principalRole} />
             ) : null}
             {deal.attorney_name ? (
               <Row icon="briefcase-outline" title={deal.attorney_name} subtitle={['Attorney', deal.attorney_email].filter(Boolean).join(' · ')} onPress={() => go('attorney')} />
@@ -394,13 +433,20 @@ export default function RealtorDealScreen() {
                 key={p.id}
                 icon="people-outline"
                 title={p.external_name || p.external_email || p.external_phone || 'Unnamed'}
-                subtitle={[String(p.role || 'other').replace(/_/g, ' ').replace(/^\w/, (c: string) => c.toUpperCase()), p.external_email, p.external_phone].filter(Boolean).join(' · ')}
+                subtitle={[
+                  roleLabelFor(p.role || 'other', deal),
+                  p.role === 'co_realtor' && p.represents ? sideLabelFor(p.represents, deal) : null,
+                  p.external_email,
+                  p.external_phone,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 last={i === (participants ?? []).length - 1}
               />
             ))}
             {(participants ?? []).length === 0 && !deal.client_id && !deal.attorney_name ? (
               <Text style={[s.empty, { color: colors.textSecondary, paddingHorizontal: 0 }]}>
-                Add the client, co-realtor, attorney, lender — anyone working on this deal.
+                Add the client, co-realtor, attorney, {t.lease ? 'property manager' : 'lender'} — anyone working on this deal.
               </Text>
             ) : null}
           </View>
@@ -411,7 +457,7 @@ export default function RealtorDealScreen() {
             <Text style={{ color: colors.textSecondary, fontSize: 14 }}>What happens on this deal shows up here.</Text>
           ) : (
             (activities ?? []).slice(0, 10).map((a: any, i: number, arr: any[]) => (
-              <ActivityRow key={a.id} activity={a} kind={deal.kind} last={i === arr.length - 1} />
+              <ActivityRow key={a.id} activity={a} kind={deal} last={i === arr.length - 1} />
             ))
           )}
         </Card>

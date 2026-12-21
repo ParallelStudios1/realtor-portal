@@ -4,6 +4,23 @@ import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { formatPrice } from '@/lib/format';
 import { Card, Pill } from '@/components/ui';
+import {
+  dealNumberRows,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  formatTerm,
+  type DealFlavor,
+} from '@/lib/dealKind';
+
+/** "Mar 3, 2027" from a date-only string, without a timezone shift. */
+function formatDay(iso: string): string {
+  const d = new Date(String(iso).slice(0, 10) + 'T12:00:00');
+  return Number.isNaN(d.getTime())
+    ? String(iso)
+    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 /**
  * Read-only deal-info blocks shown to EVERY party on both the realtor and
@@ -24,47 +41,32 @@ export function FinancialsCard({
   colors,
   flush = false,
   headerRight,
+  sqft,
 }: {
   search: any;
   colors: any;
   flush?: boolean;
   /** e.g. an Edit button on the realtor's screen. */
   headerRight?: React.ReactNode;
+  /** The chosen property's size, for price per SF on commercial sales. */
+  sqft?: number | null;
 }) {
-  const rows: { label: string; value: string }[] = [];
-  const push = (label: string, v: string | null) => {
-    if (v) rows.push({ label, value: v });
-  };
-  push("Buyer's target offer", money(search?.buyer_desired_offer));
-  push('Agreed price', money(search?.agreed_price));
-  push('Offer amount', money(search?.offer_amount));
-  push('Counter offer', money(search?.counter_offer_amount));
-  push('Closing amount', money(search?.closing_amount));
-  push('Earnest money', money(search?.earnest_money));
-  if (search?.commission_pct != null && Number(search.commission_pct) > 0)
-    rows.push({ label: 'Commission', value: `${search.commission_pct}%` });
-  if (search?.closing_date)
-    rows.push({
-      label: 'Closing date',
-      value: new Date(search.closing_date).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-    });
+  // Same rows, labels, and math as the web Numbers card (lib/dealKind).
+  const rows = dealNumberRows(search || {}, formatDay, { sqft: sqft ?? null });
+  const lease = dealType(search).lease;
 
   if (rows.length === 0 && !search?.contract_url && !headerRight) return null;
 
   return (
-    <Card title="Numbers" style={flush ? styles.flushCard : undefined} right={headerRight}>
+    <Card title={lease ? 'Lease terms' : 'Numbers'} style={flush ? styles.flushCard : undefined} right={headerRight}>
       <View>
         {rows.length === 0 ? (
           <Text style={[styles.empty, { color: colors.textSecondary }]}>
-            No financial terms entered yet.
+            {lease ? 'No lease terms entered yet.' : 'No financial terms entered yet.'}
           </Text>
         ) : (
           rows.map((r) => (
-            <View key={r.label} style={styles.finRow}>
+            <View key={r.key} style={styles.finRow}>
               <Text style={[styles.finLabel, { color: colors.textSecondary }]}>
                 {r.label}
               </Text>
@@ -80,7 +82,7 @@ export function FinancialsCard({
             style={{ paddingTop: 10 }}
           >
             <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14, textDecorationLine: 'underline' }}>
-              View the contract
+              {lease ? 'View the lease' : 'View the contract'}
             </Text>
           </Pressable>
         ) : null}
@@ -93,14 +95,19 @@ export function OffersCard({
   offers,
   colors,
   flush = false,
+  flavor = null,
 }: {
   offers: any[];
   colors: any;
   flush?: boolean;
+  /** The deal: lease proposals show rent with its basis and the term. */
+  flavor?: DealFlavor;
 }) {
   if (!offers || offers.length === 0) return null;
+  const lease = dealType(flavor).lease;
+  const terms = dealTerms(flavor);
   return (
-    <Card title="Offers received" count={offers.length} style={flush ? styles.flushCard : undefined}>
+    <Card title={`${terms.Offers} received`} count={offers.length} style={flush ? styles.flushCard : undefined}>
       {offers.map((o, i) => (
         <View
           key={o.id}
@@ -108,7 +115,7 @@ export function OffersCard({
         >
           <View style={styles.offerHead}>
             <Text style={[styles.offerAmount, { color: colors.text }]}>
-              {money(o.amount) || 'Offer'}
+              {(lease ? formatRent(o.amount, o.rate_basis || defaultRentBasis(flavor)) : money(o.amount)) || terms.Offer}
             </Text>
             <Pill
               label={String(o.status || 'received').replace(/_/g, ' ').replace(/^\w/, (c: string) => c.toUpperCase())}
@@ -119,8 +126,8 @@ export function OffersCard({
             {[
               o.buyer_name,
               o.buyer_agent ? `agent ${o.buyer_agent}` : null,
-              o.financing,
-              money(o.earnest_money) ? `${money(o.earnest_money)} earnest` : null,
+              lease ? formatTerm(o.term_months) : o.financing,
+              money(o.earnest_money) ? `${money(o.earnest_money)} ${lease ? 'deposit' : 'earnest'}` : null,
             ]
               .filter(Boolean)
               .join(' · ')}

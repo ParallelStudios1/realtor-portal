@@ -22,6 +22,7 @@ export type PartyRole =
   | 'appraiser'
   | 'title_agent'
   | 'mortgage_broker'
+  | 'property_manager'
   | 'other';
 
 export type PartyPermissions = {
@@ -39,7 +40,7 @@ export type PartyPermissions = {
  *   attorney                         docs T · dates T · messages T · financials T
  *   buyer / seller                   docs T · dates T · messages T · financials T
  *   lender / mortgage_broker /
- *     title_agent                    docs T · dates T · messages F · financials T
+ *     title_agent / property_manager docs T · dates T · messages F · financials T
  *   inspector / appraiser            docs F · dates T · messages F · financials F
  *   other                            docs F · dates T · messages F · financials F
  *
@@ -63,6 +64,7 @@ export function defaultPartyPermissions(role: string): PartyPermissions {
     case 'lender':
     case 'mortgage_broker':
     case 'title_agent':
+    case 'property_manager':
       return {
         can_view_documents: true,
         can_view_dates: true,

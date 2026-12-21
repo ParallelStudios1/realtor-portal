@@ -39,6 +39,7 @@ import {
   dealType,
   defaultRentBasis,
   formatRent,
+  houseFieldPlan,
   leaseEndFrom,
   phaseLabelFor,
   roleLabelFor,
@@ -1065,27 +1066,6 @@ function PhaseModal({
 }
 
 /** The fields a property form shows for this kind of deal and property type. */
-function houseFieldPlan(flavor: DealFlavor, propertyType: string | null | undefined) {
-  const t = dealType(flavor);
-  const pt = propertyType || '';
-  const c = t.commercial;
-  return {
-    beds: !c,
-    listPrice: !t.lease,
-    rent: t.lease,
-    leaseType: t.lease && c,
-    opex: t.lease && c,
-    units: c && ['multifamily', 'mixed_use', 'hospitality', 'self_storage'].includes(pt),
-    buildingClass: c && ['office', 'medical', 'retail', 'mixed_use'].includes(pt),
-    zoning: c && (!pt || ['land', 'industrial', 'flex', 'mixed_use', 'retail', 'special_purpose', 'other'].includes(pt)),
-    industrial: c && ['industrial', 'flex'].includes(pt),
-    parking: c && ['office', 'retail', 'medical', 'mixed_use', 'hospitality', 'flex'].includes(pt),
-    income: c && !t.lease && pt !== 'land',
-    yearLot: c,
-    sqftLabel: c ? (t.lease ? 'Space (SF)' : 'Building size (SF)') : 'Sq ft',
-  };
-}
-
 export type HousePayload = {
   address: string;
   list_price?: number | null;

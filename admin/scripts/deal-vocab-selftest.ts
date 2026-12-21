@@ -9,6 +9,7 @@
 import {
   DEAL_PHASES,
   celebrationFor,
+  commercialDetailRows,
   contractStepFor,
   datePresetsFor,
   dealNumberRows,
@@ -18,6 +19,7 @@ import {
   documentFoldersFor,
   formatRent,
   formatTerm,
+  houseFieldPlan,
   leaseEndFrom,
   listingStatusLabel,
   monthlyRent,
@@ -27,8 +29,10 @@ import {
   phaseHeadlineFor,
   phaseLabelFor,
   phaseMessageFor,
+  propertiesNavLabel,
   propertyFacts,
   roleLabelFor,
+  startingStagesFor,
   totalLeaseValue,
 } from '../lib/dealKind';
 import { phaseChangeError, phaseChangeUpdates } from '../lib/phaseRules';
@@ -151,6 +155,57 @@ check('lease contract step redirect', phaseChangeError({ ...leaseDeal, phase: 'c
 check('lease updates carry rent + default basis', phaseChangeUpdates(leaseDeal, 'closing', { closing_date: '2027-02-01', lease_rate: 30, lease_start: '2027-03-01' }), { phase: 'closing', closing_date: '2027-02-01', lease_rate: 30, lease_start: '2027-03-01', lease_rate_basis: 'sf_year' });
 check('lease updates keep an existing basis', phaseChangeUpdates({ ...leaseDeal, lease_rate_basis: 'month' }, 'offer_made', { offer_amount: 9000, offer_house_id: 'h1' }), { phase: 'offer_made', offer_amount: 9000, offer_house_id: 'h1' });
 check('sale updates ignore lease fields', phaseChangeUpdates(saleDeal, 'closing', { closing_date: '2027-02-01', closing_amount: 5, lease_rate: 9 }), { phase: 'closing', closing_amount: 5, closing_date: '2027-02-01' });
+
+// Shared helpers the web and phone forms both use.
+check('field plan: home has beds + price, no rent', [houseFieldPlan('buyer', null).beds, houseFieldPlan('buyer', null).listPrice, houseFieldPlan('buyer', null).rent], [true, true, false]);
+check('field plan: office lease has rent, lease type, opex, class, parking', (() => { const p = houseFieldPlan(comLeaseTenant, 'office'); return [p.beds, p.listPrice, p.rent, p.leaseType, p.opex, p.buildingClass, p.parking, p.income, p.sqftLabel]; })(), [false, false, true, true, true, true, true, false, 'Space (SF)']);
+check('field plan: industrial sale has clear height + income', (() => { const p = houseFieldPlan(comSaleBuyer, 'industrial'); return [p.industrial, p.income, p.zoning, p.units, p.sqftLabel]; })(), [true, true, true, false, 'Building size (SF)']);
+check('field plan: land sale has no income', houseFieldPlan(comSaleBuyer, 'land').income, false);
+check('field plan: residential rental has rent but no lease type', (() => { const p = houseFieldPlan(resLeaseTenant, null); return [p.beds, p.rent, p.leaseType]; })(), [true, true, false]);
+check('starting stages: sale', startingStagesFor('buyer').map((o) => o.label), ['Home search (default)', 'Already under contract', 'Already closing']);
+check('starting stages: commercial lease', startingStagesFor(comLeaseTenant).map((o) => o.label), ['Space search (default)', 'LOI already signed', 'Already at lease signing']);
+check('starting stages: residential lease', startingStagesFor(resLeaseTenant).map((o) => o.value), ['searching', 'under_contract', 'closing']);
+check('detail rows: none on a home', commercialDetailRows({ bedrooms: 3, square_feet: 1800 }, 'buyer'), []);
+check(
+  'detail rows: commercial sale',
+  commercialDetailRows({ property_type: 'industrial', square_feet: 24000, noi: 412000, cap_rate: 6.75, occupancy_pct: 94, clear_height_ft: 32, loading_docks: 4, zoning: 'M-1', year_built: 1998, lot_acres: 2.4 }, comSaleBuyer),
+  [
+    { label: 'Property type', value: 'Industrial' },
+    { label: 'Building size', value: '24,000 SF' },
+    { label: 'Year built', value: '1998' },
+    { label: 'Lot', value: '2.4 acres' },
+    { label: 'Zoning', value: 'M-1' },
+    { label: 'NOI', value: '$412,000/yr' },
+    { label: 'Cap rate', value: '6.75%' },
+    { label: 'Occupancy', value: '94%' },
+    { label: 'Clear height', value: '32 ft' },
+    { label: 'Loading docks', value: '4' },
+  ]
+);
+check(
+  'detail rows: commercial lease shows lease type + opex, not NOI',
+  commercialDetailRows({ property_type: 'office', square_feet: 4500, building_class: 'A', lease_type: 'nnn', opex_psf: 9.75, noi: 1, parking_spaces: 12 }, comLeaseTenant),
+  [
+    { label: 'Property type', value: 'Office' },
+    { label: 'Space', value: '4,500 SF' },
+    { label: 'Building class', value: 'Class A' },
+    { label: 'Lease type', value: 'NNN (triple net)' },
+    { label: 'OpEx / CAM', value: '$9.75/SF/yr' },
+    { label: 'Parking', value: '12 spaces' },
+  ]
+);
+check('nav label: no deals', propertiesNavLabel([]), 'Homes');
+check('nav label: home buyer', propertiesNavLabel(['buyer']), 'Homes');
+check('nav label: commercial lease', propertiesNavLabel([comLeaseTenant]), dealTerms(comLeaseTenant).Properties);
+check('nav label: mixed deals', propertiesNavLabel(['buyer', comLeaseTenant]), 'Properties');
+
+// Commercial sales: the same rules as a home sale, in their own words.
+const comSaleDeal = { ...comSaleBuyer, phase: 'searching', closing_amount: null };
+check('commercial sale LOI needs a price', phaseChangeError(comSaleDeal, 'offer_made', {}), 'The LOI price is required to move to LOI submitted.');
+check('commercial sale LOI needs a property', phaseChangeError(comSaleDeal, 'offer_made', { offer_amount: 4250000 }), 'Pick which property the LOI is on to move to LOI submitted.');
+check('commercial sale contract step redirect', phaseChangeError(comSaleDeal, 'under_contract', {}), 'Use "' + dealTerms(comSaleBuyer).contractAction + '" to move into ' + phaseLabelFor('under_contract', comSaleBuyer) + ' - it captures the property, dates, and the seller.');
+check('commercial sale closing needs date + amount', phaseChangeError({ ...comSaleDeal, phase: 'under_contract' }, 'closing', { closing_date: '2027-02-01' }), 'A closing amount is required to move to ' + phaseLabelFor('closing', comSaleBuyer) + '.');
+check('commercial sale closing ok', phaseChangeError({ ...comSaleDeal, phase: 'under_contract' }, 'closing', { closing_date: '2027-02-01', closing_amount: 4100000 }), null);
 
 // Validators.
 check('numbers: negative rejected', cleanDealNumbers({ agreed_price: -1 }), { error: "Agreed price can't be negative." });

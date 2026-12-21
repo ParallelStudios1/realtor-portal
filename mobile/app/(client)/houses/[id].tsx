@@ -18,7 +18,17 @@ import DateTimePicker, {
 import { Image } from 'expo-image';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { listingStatusLabel } from '@/lib/dealKind';
+import {
+  RENT_BASES,
+  commercialDetailRows,
+  dealTerms,
+  dealType,
+  defaultRentBasis,
+  formatRent,
+  leaseTypeLabel,
+  listingStatusLabel,
+  propertyFacts,
+} from '@/lib/dealKind';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -37,9 +47,11 @@ import { humanError } from '@/lib/humanError';
 import { FmlsDisclaimer } from '@/components/FmlsDisclaimer';
 
 /**
- * House detail (client side).
+ * Property detail (client side) - a home, a commercial property, a rental or
+ * a space, worded for the deal.
  *
- * Shows photo, address, price, beds/baths/sqft, status pill, and a
+ * Shows photo, address, price (rent on a lease), the facts that matter for
+ * this kind of property, status pill, and a
  * role-appropriate primary action:
  *   - status='interested'      → "Request a Tour"
  *   - status='tour_requested'  → "Tour Requested ✓" (disabled)
@@ -219,10 +231,22 @@ export default function ClientHouseDetailScreen() {
     }
   };
 
-  // A seller viewing their OWN listing: no tours, no favorites, no ratings,
-  // no "this is the house I want" - those are buyer actions. They see their
-  // listing status instead.
-  const isSellerListing = (search as any)?.kind === 'seller';
+  // The deal decides the words (home / property / rental / space, offer or
+  // proposal) and what the headline number is (price, or rent on a lease).
+  const flavor: any = search ?? null;
+  const t = dealType(flavor);
+  const terms = dealTerms(flavor);
+  const noun = terms.property;
+  const rentBasis =
+    (house as any).lease_rate_basis || (search as any)?.lease_rate_basis || defaultRentBasis(flavor);
+  const rentUnit = RENT_BASES.find((b) => b.id === rentBasis)?.short || '';
+  const facts = propertyFacts(house as any, flavor, { price: false });
+  const details = commercialDetailRows(house as any, flavor);
+
+  // A seller / landlord viewing their OWN listing: no tours, no favorites, no
+  // ratings, no "this is the one I want" - those are buyer / tenant actions.
+  // They see their listing status instead.
+  const isSellerListing = t.side === 'seller';
   const showRatingUI = !isSellerListing && house.status === 'toured';
 
   return (
@@ -235,7 +259,7 @@ export default function ClientHouseDetailScreen() {
           <Image source={{ uri: house.photo_url }} style={styles.photo} contentFit="cover" />
         ) : (
           <View style={[styles.photoPlaceholder, { backgroundColor: colors.surface }]}>
-            <Ionicons name="home-outline" size={40} color={colors.textSecondary} />
+            <Ionicons name={t.commercial ? 'business-outline' : 'home-outline'} size={40} color={colors.textSecondary} />
           </View>
         )}
 
@@ -256,7 +280,7 @@ export default function ClientHouseDetailScreen() {
                 <Text
                   style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}
                 >
-                  {listingStatusLabel((house as any).listing_status)}
+                  {listingStatusLabel((house as any).listing_status, flavor)}
                 </Text>
               </View>
             ) : (
@@ -270,20 +294,33 @@ export default function ClientHouseDetailScreen() {
           </View>
 
           <View style={styles.specs}>
-            {house.list_price ? (
+            {t.lease ? (
+              (house as any).lease_rate != null ? (
+                <Text style={[styles.price, { color: colors.text }]}>
+                  {formatRent((house as any).lease_rate, rentBasis)}
+                  {(house as any).lease_type ? ' ' + leaseTypeLabel((house as any).lease_type, true) : ''}
+                </Text>
+              ) : null
+            ) : house.list_price ? (
               <Text style={[styles.price, { color: colors.text }]}>
                 ${Number(house.list_price).toLocaleString()}
               </Text>
             ) : null}
-            <Text style={[styles.specRow, { color: colors.textSecondary }]}>
-              {[
-                house.bedrooms ? `${house.bedrooms} bed` : null,
-                house.bathrooms ? `${house.bathrooms} bath` : null,
-                house.square_feet ? `${house.square_feet.toLocaleString()} sqft` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
+            {facts.length > 0 ? (
+              <Text style={[styles.specRow, { color: colors.textSecondary }]}>{facts.join(' · ')}</Text>
+            ) : null}
+            {details.length > 0 ? (
+              <View style={[styles.detailGrid, { borderColor: colors.border }]}>
+                {details.map((r) => (
+                  <View key={r.label} style={styles.detailCell}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{r.label}</Text>
+                    <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>
+                      {r.value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {/* FMLS compliance: FMLS# prominent + content-last-updated. */}
             {(house as any).mls_number ? (
               <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700', marginTop: 4 }}>
@@ -319,8 +356,8 @@ export default function ClientHouseDetailScreen() {
             </Pressable>
           ) : null}
 
-          {/* Seller's own listing: read-only info card. Buyer actions
-              (agree-home, tours, ratings) don't apply to your own house. */}
+          {/* Seller's / landlord's own listing: read-only info card. Buyer and
+              tenant actions (agree, tours, ratings) don't apply to it. */}
           {isSellerListing ? (
             <View
               style={[
@@ -335,7 +372,7 @@ export default function ClientHouseDetailScreen() {
                 This is your listing
               </Text>
               <Text style={[styles.helpText, { color: colors.textSecondary }]}>
-                Your agent manages showings and offers on it. To edit the
+                Your agent manages showings and {terms.offers} on it. To edit the
                 details or status, use the web portal.
               </Text>
             </View>
@@ -362,7 +399,7 @@ export default function ClientHouseDetailScreen() {
                   textAlign: 'center',
                 }}
               >
-                ✓ This is your agreed home
+                This is your agreed {noun}
               </Text>
               <Text
                 style={{
@@ -372,7 +409,7 @@ export default function ClientHouseDetailScreen() {
                   textAlign: 'center',
                 }}
               >
-                Your agent has this marked as the home for your deal.
+                Your agent has this marked as the {noun} for your deal.
               </Text>
             </View>
           ) : (
@@ -381,7 +418,7 @@ export default function ClientHouseDetailScreen() {
                 Found the one?
               </Text>
               <Text style={[styles.helpText, { color: colors.textSecondary }]}>
-                Let your agent know this is the home you want to move on.
+                Let your agent know this is the {noun} you want to move on.
               </Text>
               <Pressable
                 onPress={() => {
@@ -395,7 +432,7 @@ export default function ClientHouseDetailScreen() {
                   <ActivityIndicator color="#fff" />
                 ) : (
                   <Text style={styles.primaryBtnText}>
-                    This is the house I want
+                    {noun === 'home' ? 'This is the house I want' : `This is the ${noun} I want`}
                   </Text>
                 )}
               </Pressable>
@@ -405,7 +442,9 @@ export default function ClientHouseDetailScreen() {
           {/* Status-driven primary action - buyers only. */}
           {!isSellerListing && house.status === 'interested' && (
             <View style={[styles.actionBlock, { borderColor: colors.border }]}>
-              <Text style={[styles.actionTitle, { color: colors.text }]}>Want to see this house?</Text>
+              <Text style={[styles.actionTitle, { color: colors.text }]}>
+                {noun === 'home' ? 'Want to see this house?' : `Want to see this ${noun}?`}
+              </Text>
               <Pressable
                 onPress={() => setShowDatePicker(true)}
                 style={[
@@ -529,7 +568,7 @@ export default function ClientHouseDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Buyer offer prompt - asked when they pick the home they want. */}
+      {/* Offer prompt - asked when they pick the property they want. */}
       <Modal
         visible={offerModalOpen}
         transparent
@@ -552,18 +591,24 @@ export default function ClientHouseDetailScreen() {
             }}
           >
             <Text style={{ color: colors.text, fontWeight: '800', fontSize: 18 }}>
-              How much would you like to offer?
+              {t.lease ? 'What rent would you like to offer?' : 'How much would you like to offer?'}
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 6 }}>
               Optional - this gives your agent a starting point. They'll confirm
-              the home and prepare the actual offer with you.
+              the {noun} and prepare the actual {t.lease ? 'proposal' : 'offer'} with you.
             </Text>
             <TextInput
               value={offerInput}
-              onChangeText={(t) => setOfferInput(t.replace(/[^0-9]/g, ''))}
-              placeholder="$ amount (optional)"
+              onChangeText={(v) =>
+                setOfferInput(
+                  t.lease
+                    ? v.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')
+                    : v.replace(/[^0-9]/g, '')
+                )
+              }
+              placeholder={t.lease ? `$ rent ${rentUnit} (optional)` : '$ amount (optional)'}
               placeholderTextColor={colors.textSecondary}
-              keyboardType="number-pad"
+              keyboardType={t.lease ? 'decimal-pad' : 'number-pad'}
               style={{
                 marginTop: 14,
                 borderWidth: 1,
@@ -643,6 +688,16 @@ const styles = StyleSheet.create({
   specs: { marginTop: 16 },
   price: { fontSize: 20, fontWeight: '700' },
   specRow: { fontSize: 13, marginTop: 4 },
+  detailGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    marginTop: 12,
+  },
+  detailCell: { width: '50%', paddingHorizontal: 8, paddingVertical: 6 },
   notesBlock: { borderWidth: 1, borderRadius: 8, padding: 12, marginTop: 16 },
   notesText: { fontSize: 14, lineHeight: 20 },
   linkBtn: { borderWidth: 1, padding: 12, borderRadius: 8, alignItems: 'center', marginTop: 16 },
