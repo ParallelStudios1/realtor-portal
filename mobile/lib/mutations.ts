@@ -337,6 +337,11 @@ export function useAddImportantDate() {
         date,
         notes: notes ?? null,
       });
+      // One date per name on a deal (the contract step and Numbers set
+      // "Closing day", "Lease signing"... themselves).
+      if (error && (error as any).code === '23505') {
+        throw new Error(`This deal already has a "${label}" date. Change that one, or give this date another name.`);
+      }
       if (error) throw error;
     },
     onMutate: async (vars) => {

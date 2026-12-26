@@ -87,7 +87,7 @@ export default async function HouseDetailPage({
   const { data: agreementSearch } = await supabase
     .from('client_searches')
     .select(
-      'id, client_id, offer_house_id, house_agreed_at, house_proposed_house_id, kind, transaction_type, property_class, lease_rate_basis'
+      'id, client_id, phase, offer_house_id, house_agreed_at, house_proposed_house_id, kind, transaction_type, property_class, lease_rate_basis'
     )
     .eq('id', house.search_id)
     .maybeSingle();
@@ -106,7 +106,12 @@ export default async function HouseDetailPage({
   const proposedHouseId = (agreementSearch as any)?.house_proposed_house_id as
     | string
     | null;
-  const houseIsAgreed = (agreementSearch as any)?.house_agreed_at != null;
+  // Agreed when either side confirmed it - or once the deal has an offer,
+  // LOI, proposal or application on a property (it's the one in play).
+  const pastOffer = ['offer_made', 'counter_offer', 'under_contract', 'closing', 'closed'].includes(
+    (agreementSearch as any)?.phase
+  );
+  const houseIsAgreed = (agreementSearch as any)?.house_agreed_at != null || (pastOffer && !!agreedHouseId);
   let agreementState:
     | 'agreedHere'
     | 'agreedElsewhere'

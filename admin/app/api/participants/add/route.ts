@@ -100,7 +100,9 @@ async function tryLinkSellerDealFromApi(
 
     const { data: sellerDeals } = await service
       .from('client_searches')
-      .select('id, kind, houses ( id, address )')
+      // Name the relationship: houses link to deals twice (search_id and
+      // listing_search_id), so a bare `houses (...)` embed errors out.
+      .select('id, kind, houses!houses_search_id_fkey ( id, address )')
       .eq('firm_id', agentFirmId)
       .in('kind', ['seller', 'both']);
     if (!sellerDeals || sellerDeals.length === 0) return;

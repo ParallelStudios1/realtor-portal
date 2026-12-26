@@ -525,7 +525,7 @@ export function DealWorkspace(props: {
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={h.photo_url} alt="" className="h-full w-full object-cover" />
                             ) : (
-                              <HouseGlyph />
+                              <HouseGlyph commercial={dealType(deal).commercial} />
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
@@ -992,10 +992,14 @@ export function DealWorkspace(props: {
   );
 }
 
-function HouseGlyph() {
+function HouseGlyph({ commercial = false }: { commercial?: boolean }) {
   return (
     <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+      {commercial ? (
+        <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M3 21h18M8 8h3M8 12h3M8 16h3" />
+      ) : (
+        <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+      )}
     </svg>
   );
 }
@@ -1013,6 +1017,7 @@ function activityLabel(action: string, flavor: DealFlavor): string {
     seller_added: roleLabelFor('seller', flavor) + ' added',
     property_manager_added: 'Property manager added',
     deal_type_changed: 'Deal type changed to',
+    deal_updated: dealType(flavor).lease ? 'Lease terms updated' : 'Numbers updated',
     participant_updated: 'Person updated',
     important_date_added: 'Date added',
     deadline_completed: 'Date done',

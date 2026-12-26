@@ -946,7 +946,7 @@ export function commercialDetailRows(
   const add = (label: string, ok: boolean, value: () => string) => {
     if (ok) rows.push({ label, value: value() });
   };
-  add('Property type', has(h.property_type), () => propertyTypeLabel(h.property_type));
+  // (The property type already leads the facts line above the sheet.)
   add(t.lease ? 'Space' : 'Building size', has(h.square_feet), () => num(h.square_feet) + ' SF');
   add('Units', has(h.units), () => num(h.units));
   add('Building class', has(h.building_class), () => 'Class ' + String(h.building_class).replace(/^class\s*/i, ''));

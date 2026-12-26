@@ -139,9 +139,11 @@ export default function RealtorHouseDetailScreen() {
   const clientProposedThis =
     (search as any)?.house_proposed_house_id === house.id &&
     !(search as any)?.house_agreed_at;
+  const pastOffer = ['offer_made', 'counter_offer', 'under_contract', 'closing', 'closed'].includes(
+    (search as any)?.phase
+  );
   const isAgreedHome =
-    (search as any)?.offer_house_id === house.id &&
-    !!(search as any)?.house_agreed_at;
+    (search as any)?.offer_house_id === house.id && (!!(search as any)?.house_agreed_at || pastOffer);
 
   const requestFeedback = async () => {
     if (!userProfile?.firm_id || !user?.id) return;

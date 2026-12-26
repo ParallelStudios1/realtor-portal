@@ -17,6 +17,7 @@ import { useSearch } from '@/lib/queries';
 import { apiFetch } from '@/lib/api';
 import { humanError } from '@/lib/humanError';
 import { useToast } from '@/components/Toast';
+import { DateField } from '@/components/DateField';
 import {
   LEASE_TYPES,
   RENT_BASES,
@@ -198,18 +199,18 @@ export default function FinancialsScreen() {
               <FieldBlock colors={colors} label="Term (months)" value={term} setValue={setTerm} keyboard="numeric" placeholder={t.commercial ? '60' : '12'} />
             </Row>
             <Row>
-              <FieldBlock colors={colors} label={t.commercial ? 'Commencement' : 'Move-in'} value={leaseStart} setValue={setLeaseStart} placeholder="YYYY-MM-DD" />
-              <FieldBlock
-                colors={colors}
+              <DateField style={{ flex: 1 }} label={t.commercial ? 'Commencement' : 'Move-in'} value={leaseStart} onChange={setLeaseStart} />
+              <DateField
+                style={{ flex: 1 }}
                 label="Lease ends"
                 value={leaseEnd}
-                setValue={setLeaseEnd}
-                placeholder={computedEnd || 'YYYY-MM-DD'}
+                onChange={setLeaseEnd}
+                placeholder={computedEnd || 'Pick a date'}
                 hint={!leaseEnd && computedEnd ? 'Blank uses ' + computedEnd : undefined}
               />
             </Row>
             <Row>
-              <FieldBlock colors={colors} label="Lease signing" value={signing} setValue={setSigning} placeholder="YYYY-MM-DD" />
+              <DateField style={{ flex: 1 }} label="Lease signing" value={signing} onChange={setSigning} />
               <FieldBlock colors={colors} label="Annual increase (%)" value={escalation} setValue={setEscalation} keyboard="decimal-pad" placeholder={t.commercial ? '3' : '0'} />
             </Row>
             <Row>

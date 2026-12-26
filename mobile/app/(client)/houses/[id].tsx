@@ -180,10 +180,15 @@ export default function ClientHouseDetailScreen() {
     }
   };
 
+  // Agreed when either side confirmed it - or once the deal has an offer,
+  // LOI, proposal or application on this property (it's the one in play).
+  const pastOffer = ['offer_made', 'counter_offer', 'under_contract', 'closing', 'closed'].includes(
+    (search as any)?.phase
+  );
   const isAgreedHome =
     !!(search as any)?.offer_house_id &&
     (search as any).offer_house_id === house.id &&
-    !!(search as any)?.house_agreed_at;
+    (!!(search as any)?.house_agreed_at || pastOffer);
 
   const handleAgreeHouse = async (desiredOffer?: number | null) => {
     setAgreeing(true);

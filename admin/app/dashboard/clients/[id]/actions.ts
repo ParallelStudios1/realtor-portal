@@ -18,7 +18,7 @@ import {
 } from '@/lib/dealKind';
 import { isDealStaff } from '@/lib/staff';
 import { cleanCommercialHouseFields, type CommercialHouseFields } from '@/lib/houseFields';
-import { saveDealNumbers, saveDealType } from '@/lib/dealUpdates';
+import { houseIsOnDeal, saveDealNumbers, saveDealType } from '@/lib/dealUpdates';
 import { runContractStep } from '@/lib/contractStep';
 import {
   closingDateLabelFor,
@@ -157,6 +157,8 @@ export async function updatePhaseAction(
   // handled by goUnderContractAction.
   const blocked = phaseChangeError(a.search as any, phase, extras);
   if (blocked) return { ok: false as const, error: blocked };
+  if (extras?.offer_house_id && !(await houseIsOnDeal(a.search.id, extras.offer_house_id)))
+    return { ok: false as const, error: 'That property is not on this deal.' };
 
   // Build update payload - include any phase-specific extras the modal collected.
   const updates = phaseChangeUpdates(a.search as any, phase, extras);
@@ -318,6 +320,13 @@ export async function addImportantDateAction(
     notes: payload.kind && payload.kind !== 'custom' ? payload.kind : null,
     created_by: a.me.user_id,
   });
+  // One date per name on a deal (the contract step and Numbers set
+  // "Closing day", "Lease signing"... themselves).
+  if (error && (error as any).code === '23505')
+    return {
+      ok: false as const,
+      error: `This deal already has a "${payload.label}" date. Change that one, or give this date another name.`,
+    };
   if (error) return { ok: false as const, error: error.message };
   await activity(
     a.search.id,

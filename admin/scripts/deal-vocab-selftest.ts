@@ -38,6 +38,7 @@ import {
 import { phaseChangeError, phaseChangeUpdates } from '../lib/phaseRules';
 import { cleanDealNumbers } from '../lib/dealNumbers';
 import { cleanCommercialHouseFields } from '../lib/houseFields';
+import { changedNumberLabels } from '../lib/dealUpdates';
 
 let failures = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -170,7 +171,6 @@ check(
   'detail rows: commercial sale',
   commercialDetailRows({ property_type: 'industrial', square_feet: 24000, noi: 412000, cap_rate: 6.75, occupancy_pct: 94, clear_height_ft: 32, loading_docks: 4, zoning: 'M-1', year_built: 1998, lot_acres: 2.4 }, comSaleBuyer),
   [
-    { label: 'Property type', value: 'Industrial' },
     { label: 'Building size', value: '24,000 SF' },
     { label: 'Year built', value: '1998' },
     { label: 'Lot', value: '2.4 acres' },
@@ -186,7 +186,6 @@ check(
   'detail rows: commercial lease shows lease type + opex, not NOI',
   commercialDetailRows({ property_type: 'office', square_feet: 4500, building_class: 'A', lease_type: 'nnn', opex_psf: 9.75, noi: 1, parking_spaces: 12 }, comLeaseTenant),
   [
-    { label: 'Property type', value: 'Office' },
     { label: 'Space', value: '4,500 SF' },
     { label: 'Building class', value: 'Class A' },
     { label: 'Lease type', value: 'NNN (triple net)' },
@@ -206,6 +205,13 @@ check('commercial sale LOI needs a property', phaseChangeError(comSaleDeal, 'off
 check('commercial sale contract step redirect', phaseChangeError(comSaleDeal, 'under_contract', {}), 'Use "' + dealTerms(comSaleBuyer).contractAction + '" to move into ' + phaseLabelFor('under_contract', comSaleBuyer) + ' - it captures the property, dates, and the seller.');
 check('commercial sale closing needs date + amount', phaseChangeError({ ...comSaleDeal, phase: 'under_contract' }, 'closing', { closing_date: '2027-02-01' }), 'A closing amount is required to move to ' + phaseLabelFor('closing', comSaleBuyer) + '.');
 check('commercial sale closing ok', phaseChangeError({ ...comSaleDeal, phase: 'under_contract' }, 'closing', { closing_date: '2027-02-01', closing_amount: 4100000 }), null);
+
+// The timeline names what changed, in plain words.
+const leaseRef = { id: 'd', firm_id: 'f', ...comLeaseTenant };
+check('changed labels: only real changes, plain names', changedNumberLabels(leaseRef, { lease_rate: 28.5, lease_rate_basis: 'sf_year', lease_term_months: 60, lease_start: '2027-05-01', notes: 'a' }, { lease_rate: 28.5, lease_rate_basis: 'sf_year', lease_term_months: 84, lease_start: '2027-06-01', notes: 'b', security_deposit: 15000 }), ['Term', 'Commencement', 'Security deposit']);
+check('changed labels: nothing changed', changedNumberLabels(leaseRef, { lease_rate: '28.50', lease_start: '2027-05-01T00:00:00' }, { lease_rate: 28.5, lease_start: '2027-05-01' }), []);
+check('changed labels: sale wording', changedNumberLabels({ id: 'd', firm_id: 'f', kind: 'buyer' }, {}, { agreed_price: 485000, closing_date: '2027-02-12', contract_url: 'https://x', commission_pct: 3, commission_amount: 100 }), ['Agreed price', 'Closing day', 'Contract link', 'Commission']);
+check('changed labels: notes stay internal', changedNumberLabels(leaseRef, {}, { notes: 'private' }), []);
 
 // Validators.
 check('numbers: negative rejected', cleanDealNumbers({ agreed_price: -1 }), { error: "Agreed price can't be negative." });

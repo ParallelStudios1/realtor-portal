@@ -52,7 +52,7 @@ export default function ActivityScreen() {
         ) : !activeSearch ? (
           <View style={styles.emptyState}>
             <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>
-              No active search yet
+              No active deal yet
             </Text>
           </View>
         ) : activities && activities.length > 0 ? (
@@ -61,6 +61,7 @@ export default function ActivityScreen() {
               <ActivityRow
                 key={activity.id}
                 activity={activity}
+                kind={(activeSearch as any) ?? null}
               />
             ))}
           </View>

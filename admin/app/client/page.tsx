@@ -710,6 +710,8 @@ function humanizeAction(action: string, flavor: DealFlavor): string {
       return 'sent a message';
     case 'deal_fell_through':
       return 'reopened the deal after it fell through';
+    case 'deal_updated':
+      return dealType(flavor).lease ? 'updated the lease terms:' : 'updated the deal numbers:';
     default:
       return action.replace(/_/g, ' ');
   }

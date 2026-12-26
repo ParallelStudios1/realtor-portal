@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Activity, User } from '@/lib/database.types';
 import { formatRelativeTime } from '@/lib/format';
-import { dealTerms, phaseLabelFor, roleLabelFor, type DealFlavor } from '@/lib/dealKind';
+import { dealTerms, dealType, phaseLabelFor, roleLabelFor, type DealFlavor } from '@/lib/dealKind';
 import { useTheme } from '@/lib/theme';
 
 interface ActivityRowProps {
@@ -30,6 +30,8 @@ export function describeActivity(
       return { verb: 'Moved to', target: t ? phaseLabelFor(t as any, flavor) : null };
     case 'deal_type_changed':
       return { verb: 'Deal type changed to', target: t };
+    case 'deal_updated':
+      return { verb: dealType(flavor).lease ? 'Updated the lease terms:' : 'Updated the deal numbers:', target: t };
     case 'house_added':
       return { verb: 'Added a ' + noun, target: t };
     case 'house_updated':

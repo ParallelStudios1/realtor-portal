@@ -16,13 +16,12 @@ import { useSearch } from '@/lib/queries';
 import { useToast } from '@/components/Toast';
 import { humanError } from '@/lib/humanError';
 import { datePresetsFor } from '@/lib/dealKind';
+import { DateField } from '@/components/DateField';
 
 /**
- * Realtor adds an important date for a client search.
- * Form: label (with quick-pick presets) + ISO date string + optional notes.
- *
- * For simplicity v1 uses a plain text input for the date in YYYY-MM-DD form.
- * Swap to a real date picker (@react-native-community/datetimepicker) in v1.1.
+ * Realtor adds an important date for a deal.
+ * Form: label (with quick-pick presets for this kind of deal) + a date picked
+ * from the calendar + optional notes.
  */
 export default function AddImportantDateScreen() {
   const { id: searchId } = useLocalSearchParams<{ id: string }>();
@@ -50,9 +49,7 @@ export default function AddImportantDateScreen() {
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      toast.show('Use the format YYYY-MM-DD (e.g. 2026-06-15).', {
-        variant: 'error',
-      });
+      toast.show('Pick the date.', { variant: 'error' });
       return;
     }
     if (!searchId || !userProfile?.firm_id || !user?.id) return;
@@ -107,15 +104,7 @@ export default function AddImportantDateScreen() {
           ))}
         </View>
 
-        <Text style={[styles.label, { color: colors.text }]}>Date (YYYY-MM-DD)</Text>
-        <TextInput
-          value={dateStr}
-          onChangeText={setDateStr}
-          placeholder="2026-06-15"
-          placeholderTextColor={colors.textSecondary}
-          autoCapitalize="none"
-          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-        />
+        <DateField label="Date" value={dateStr} onChange={setDateStr} style={{ marginTop: 12, marginBottom: 0 }} />
 
         <Text style={[styles.label, { color: colors.text }]}>Notes (optional)</Text>
         <TextInput
